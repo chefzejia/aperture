@@ -4,6 +4,7 @@
 
 | 文档 | 事实核查 | 内容 | 状态 |
 | --- | --- | --- | --- |
+| [ai-native-iteration-and-rsi.md](ai-native-iteration-and-rsi.md) | 2026-12-08 | 18 项 AI-Native 反馈闭环、隐私洞察（Clio）、评测飞轮（Hamel / Anthropic）、自主 PR 工厂（Minions / Inspect / Seer / Honk / StrongDM / `gh-aw`）与受控 RSI（Harness / Compound / `autoresearch` / Birdbrain）深度调研及跨领域反证 | 结论已并入 `docs/core/` 与 `feedback-loop` 等 Skill，本文保留快照 |
 | [antigravity-setup.md](antigravity-setup.md) | 2026-11-27 | Antigravity（AGY）全局 Plugin 软链挂载、原生 Orchestrator 双模型配置、`invoke_subagent` / `/swarm` 边界、Git 线性收口与异源第二大脑双向协作落地指南 | 现行宿主落地指南 |
 | [dsh-native-agent-team-workflow.md](dsh-native-agent-team-workflow.md) | 2026-11-06 | 双环协作 + Git 钩子唤醒方案与 dsh-superagent-prototype、magpie 三 loop 的对比；常驻会话提示缓存命中率 97.75%~98.62% 的实测 | 协议已并入 multi-agent-collab Skill，本文保留对比与实测数据 |
 | [worker-benchmark-2026-10-28.md](worker-benchmark-2026-10-28.md) | 2026-10-28~29 | 本机候选 Worker 宿主与模型的实测：耗时、轮数、成本、范围纪律，以及 RTK、Magpie 插件等混杂变量 | 仅适用于当时本机的模型与宿主 |

@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Privacy-Safe Diagnostic Bundle (Template)",
+  "description": "Minimal, human-inspectable diagnostic payload displayed in plaintext preview before explicit user submission. MUST NOT include user document content, private transcripts, raw file paths, or credentials.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "submitted_at",
+    "target_channel",
+    "app_version",
+    "platform",
+    "kind",
+    "summary",
+    "error_code",
+    "breadcrumbs",
+    "user_confirmed_redacted"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "submitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "target_channel": {
+      "type": "string",
+      "enum": ["private_inbox", "public_feedback_repo"],
+      "description": "Explicitly displayed to user before sending to prevent leaking private reports into public trackers."
+    },
+    "app_version": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "build_sha": {
+      "type": ["string", "null"],
+      "maxLength": 40
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "os_version", "arch"],
+      "properties": {
+        "os": { "type": "string", "maxLength": 32 },
+        "os_version": { "type": "string", "maxLength": 32 },
+        "arch": { "type": "string", "maxLength": 32 },
+        "locale": { "type": "string", "maxLength": 32 }
+      }
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["bug", "fail_closed", "performance", "friction", "idea"]
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actual"],
+      "properties": {
+        "scene": { "type": "string", "maxLength": 120 },
+        "actual": { "type": "string", "maxLength": 1000 },
+        "expected": { "type": ["string", "null"], "maxLength": 1000 }
+      }
+    },
+    "error_code": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z0-9_.:-]{1,80}$"
+    },
+    "breadcrumbs": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Ordered state-machine or UI route tokens only (never raw user input or file paths).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["offset_ms", "event"],
+        "properties": {
+          "offset_ms": { "type": "integer", "minimum": 0 },
+          "event": { "type": "string", "pattern": "^[a-z0-9_.:-]{1,80}$" },
+          "outcome": { "type": "string", "enum": ["ok", "fail", "cancelled", "timeout", "rejected"] }
+        }
+      }
+    },
+    "counters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "retries_in_session": { "type": "integer", "minimum": 0 },
+        "aborts_in_session": { "type": "integer", "minimum": 0 },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "user_confirmed_redacted": {
+      "type": "boolean",
+      "const": true
+    }
+  }
+}

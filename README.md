@@ -24,7 +24,7 @@ AI 时代的工程与知识工作也是如此。当硅基算力与编码智能�
 仓库结构、各部分说明与维护约束见 [AGENTS.md](AGENTS.md)。
 
 - `docs/core/`：底层公理
-- `skills/`：可执行技能包，如 [multi-agent-collab](skills/multi-agent-collab/SKILL.md)、[engineering-discipline](skills/engineering-discipline/SKILL.md)、[project-governance](skills/project-governance/SKILL.md)
+- `skills/`：可执行技能包，如 [multi-agent-collab](skills/multi-agent-collab/SKILL.md)、[engineering-discipline](skills/engineering-discipline/SKILL.md)、[project-governance](skills/project-governance/SKILL.md)、[feedback-loop](skills/feedback-loop/SKILL.md)
 - `evals/`：Skill 情景回放，修改 Skill 前后对比行为
 - `docs/research/`：调研归档，[研究索引](docs/research/README.md)
 

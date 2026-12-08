@@ -15,6 +15,7 @@
   - [项目治理](skills/project-governance/SKILL.md) — 极简起步、核心与易腐边缘隔离及按需文档模板
   - [工程与验证纪律](skills/engineering-discipline/SKILL.md) — 双速调试与实验台先行（Harness-First）、防御式编码、反 Slop 单测与垂直单向 DAG
   - [多 Agent 协作](skills/multi-agent-collab/SKILL.md) — 统一协作内核（Brain / Router / Worker / Tester / 异源 Auditor）、单宿主原生编排与跨窗口 Git 总线双拓扑及隔离 Worktree 并行协议
+  - [反馈与自迭代闭环](skills/feedback-loop/SKILL.md) — L2+ 上线产品的隐私脱敏采集、自底向上错误分析、评测飞轮（`pass@k` / `pass^k`、`Cap→Reg`）与受控半 RSI 闭环
   - [知识库协同](skills/knowledge-base/SKILL.md) — 共同知识对象的构建、核对与维护
   - [网页图文研究包](skills/web-research-with-assets/SKILL.md) — 网页/推文离线剪藏、关键配图本地化与证据包构建
 - **调研归档（Lab）**：

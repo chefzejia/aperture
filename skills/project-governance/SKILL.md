@@ -28,7 +28,7 @@ description: >
    - **周期性逆熵审计（Fresh-Context Auditor）**：`docs/LESSONS.md` 首行 `<!-- reviewed-through: <sha> -->` 记录最近一次审计的水位线；触发条件、派生方式与实证门槛以 `multi-agent-collab` Skill 为准。
    - **纯净现在时文档 + Commit Body 留痕**：文档与注释永远保持现在时态的纯净契约，而每次修改的意图/根因、破壁验证证据与未覆盖边界按需写入 Git Commit Body，供 `git log / git blame` 永久审计。
 6. **两级任务漏斗（海量外部 Triage vs. 仓内活跃调度板 `docs/TASKS.md`）与人机极简 Issue 协议**：
-   - **第一级（仓外/边缘分诊漏斗 Triage）**：当面对数百上千个外部 Issues、PR 或零散反馈时，不直接灌入仓库 Markdown 制造噪音；原始反馈留在外部平台或 `.tmp/triage/` 中，由只读分诊（Triage）批量去重、聚类归并、筛除缺复现步骤或触碰安全红线的噪音；
+   - **第一级（仓外/边缘分诊漏斗 Triage）**：当面对数百上千个外部 Issues、PR 或零散反馈时，不直接灌入仓库 Markdown 制造噪音；原始反馈留在外部平台或 `.tmp/triage/` 中，由只读分诊（Triage）批量去重、聚类归并、筛除缺复现步骤或触碰安全红线的噪音（闭源隐私脱敏采集、自底向上 Open/Axial 错误编码、评测飞轮与安全写分离细则以 `feedback-loop` Skill 为准）；
    - **第二级（仓内活跃里程碑调度板 `docs/TASKS.md`）**：只有经 Brain 确认近期真正立项执行的活跃里程碑（含各切片的写作用域 `Scope` 与验收契约），才进入仓库的 `docs/TASKS.md` 进行单文件滑动队列与多 Worktree 并行调度；
    - **人机极简 Issue 响应协议**：面向人类产品负责人通过 GitHub Issue 提体验反馈/想法时，优先用 `.github/ISSUE_TEMPLATE/`（母版见 [assets/issue-templates/](assets/issue-templates/)）在界面端提醒人只填「坐标 + 现状/期望 + `- [ ]` 清单」，并按标题/标签决策开关分流——`[直接修]`（事实明确无分歧，直接修完验证交付）、`[先讨论]`（有设计/架构权衡，**严禁先写代码**，先读代码给 2–3 个带取舍方案对齐再动工）、`[先记着]`（记入待办池不打断主线）；遇到未走模板的口语化 Issue，Agent 先用 3 行帮人规整要点与开关，绝不要求人填官僚表单。
 7. **单一事实来源**：每类事实只有一个维护位置，其他文档通过链接路由。目标契约、在途工作与验收现状分属契约文档、`docs/TASKS.md` 与按需建立的 `docs/FEATURES.md`；索引只负责指路，不维护第二份阶段摘要。
@@ -48,6 +48,7 @@ description: >
 | L2 台账 | `docs/FEATURES.md` | 现在什么能用、凭什么、还缺什么：每条用户能力的验收状态、最近一次独立验收、已知缺口与回归测试 | 面向用户的产品出现任一情况：能力多到无法凭 `TASKS.md` 与 `git log` 在 1 分钟内说清现状；有多个宿主、平台或用户身份要分别验收；要按版本发布；出现过“以为做完了其实没验”，或重构后旧验收悄悄失效。格式见 [assets/features.template.md](assets/features.template.md)，与里程碑的联动见 `multi-agent-collab` Skill |
 | L2 契约 | `docs/ARCHITECTURE.md` | 子系统职责、单向 DAG 边界、状态所有权与淘汰方案 | 存在多子系统，或代码签名看不出跨模块契约（超大型仓库可按子系统拆为 `docs/subsystems/*.md`） |
 | L2 表面 | `docs/DEPLOYMENT.md` | 如何构建、部署、核验与回滚 | 产物需部署到外部环境才生效，且含不可逆风险 |
+| L2 上线 | `feedback-loop`（按需挂载 Skill） | 闭源/上线产品如何隐私安全地回收用户问题、做错误分析、建评测飞轮与受控自迭代 | 产品已进入内测/发版阶段，出现真实外部用户、沉默流失或持续线上报错（0→1 原型期禁止提前堆砌） |
 | L2 可选 | `docs/DESIGN.md` | 视觉气质、配色排版、禁用风格 | 仅有视觉产出但尚无可运行原型或统一生产 `styles.css` 时（一旦生产组件成型即退役） |
 | L3 扩展 | `docs/COMMUNITY.md` | Agent 如何安全审查社区 PR/Issue | 开源项目且由 Agent 参与社区 PR/Issue 预审 |
 | L3 扩展 | `docs/adr/` | 复杂架构决策的生命周期（`proposed / implemented / rejected`） | 仅当架构决策极多、无法内联在 `ARCHITECTURE.md` 的关键决策章节时才独立建目录 |
