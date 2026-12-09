@@ -47,33 +47,21 @@ AGY 的 **Settings → Models & Usage → Orchestrator Settings** 现已支持�
 在插件内新建 **`~/.gemini/config/plugins/aperture/rules/AGENTS.md`**（纯 Markdown，**不加 YAML frontmatter**；只要 `aperture` 插件开启，该规则会注入 `<user_rules>` 对本机所有 AGY 会话与项目默认生效，且不污染任何业务仓库）：
 
 ```markdown
-# Aperture 本机多 Agent 协作偏好（Antigravity 全局）
+# Aperture 全局宪法与 AGY 协作偏好
 
-以下为本机在 Antigravity 中协作时的默认分层与派发策略；若用户在当前对话中显式指定其他模型或编排方式，以用户指定为准。
+> 每次对话默认生效；用户当次显式指定模型或编排方式时以用户为准。建仓治理调 `project-governance`，方案互搏/排错破盲/体检/审计调 `arch-review`（本机异源 CLI 走 `gpt-peer`）。
 
-1. **日常与单切片开发（默认走 AGY 原生 Orchestrator 双模型）**：
-   - 在 AGY `Models & Usage → Orchestrator Settings` 中直接配置 `Orchestrator Model`（旗舰）与 `Executor Model`（次旗舰编码档）；
-   - ≤5 步 Fast Path、契约冻结以及常规单切片里程碑直接在主会话/编排模式内自然完成，不为了切换模型而额外套壳拉起多 Agent 团队。
-2. **上下文隔离与轻型并行（优先原生 `invoke_subagent`）**：
-   - **`research`（只读代码库大范围探索）与 `browser`（网页/GUI 独立验收 `Tester`）**：使用 `Model: "flash"`，保持冷上下文独立视角；
-   - **独立终端 `Tester` 或 1–2 个正交并行切片**：使用 `invoke_subagent`（物理正交并行写必传 `Workspace: "share"`），需重推理时显式指定 `Model: "pro"`；验收通过后按最小语义单元 Squash 线性合入 `main` 并清理工作树。
-3. **重型多 Agent 团队（仅在用户显式触发 `/swarm` 或 `/teamwork` 时启用）**：
-   - 遵守宿主约束，普通对话不私自调用 `swarm`；进入显式团队模式后（如 ≥3 个正交长任务），成员名带里程碑/切片前缀且全局唯一，物理正交并行用 `workspace: "share"`，**先确认按最小语义单元 Squash 线性合入 `main`，再 `swarm(action="kill")` 回收**。
-4. **异源第二大脑与双向互审（Cross-Model Peer）**：
-   - 不把异源旗舰模型局限为“事后只读审计员”；在五个全周期高杠杆节点按需调用外部异源 CLI（独立额度不受宿主内第三方模型配额限制，模型沿用外部 CLI 本机配置不硬编码，默认高/极高推理深度）：① 0→1 方案构思与互搏（`debate`）、② 连续两次修复失败时的疑难排错破盲（`debug`）、③ 独立对抗边界测试矩阵设计（`adversarial-tests`）、④ 低频第一性全局架构体检（`first-principles`）与合并/发版前实证审计（`diff`/`plan`）、⑤ 显式隔离 Worktree 专项攻坚（`implement --worktree-write`，完成后由主控反向审查并线性合入 `main`）。日常 GUI/Web 验收留在 AGY 原生 `browser` subagent。
-5. **反假死看门狗纪律（活性驱动，禁止双层静默等待与盲杀）**：
-   - **派发看门狗**：派生编码/验收子代理后，顺手调用 `schedule(DurationSeconds=600~900, TimerCondition="any")` 挂一次性看门狗闹钟（正常回报自动取消、零额外开销）；超时未归即刻检查子代理/团队状态与后台日志介入。
-   - **长命令看门狗、活性续期与硬超时**：构建/测试/外部审计进入后台任务（`RUNNING`）时，挂 `schedule(DurationSeconds=300~600, TimerCondition="<taskId或any>")`；超时唤醒后检查 `manage_task(Action="status")` 与日志末尾实时心跳——**若确认仍在持续推进（如外部审计心跳显示工具调用递增、思考未超空闲阈值），续挂一个看门狗周期而不盲杀**；仅在长时间静默超阈值、进程僵死或活锁时 `kill` 并排查根因。本地测试脚本仍配显式硬超时且避免嵌套抢同一构建锁。
-6. **人机极简 Issue 协作响应协议（跨仓库全局默认）**：
-   - 人类通过 GitHub Issue 提单时，按标题前缀或标签开关直接分流：`[直接修]` / `fix` 直接定位修复验证并交付；`[先讨论]` / `discuss` 严禁直接写代码，先读代码给 2–3 个带取舍选项对齐后再动工；`[先记着]` 记入待办池不打断主线；未走模板的口语化 Issue 先用 3 行规整要点与开关。
-7. **Git 主干线性收口、分支清理与公开仓卫生（跨仓库全局默认）**：
-   - **草稿态与主干账本分离**：`main` 只收经过验收的线性原子提交，严禁 `wip:` 半成品与菱形 `merge commit` 落入 `main`；完整里程碑/切片在本地短命分支或隔离 Worktree（`.tmp/worktrees/` 或宿主原生 `share`）中开发与返工，验收（及按需审计）通过后按最小可独立回滚语义单元（单切片 = 1 条；多正交切片 = 每切片 1 条）**Squash 线性合入 `main`**，在 Commit Body 写明验证证据并立即删除本地分支与工作树；≤5 步 Fast Path 微调与上游契约冻结仍可直接单次干净提交到 `main`；绝不改写或强推已落入 `main` 的历史。
-   - **远端零僵尸分支与跨人 PR**：本地探索与切片分支不推远端；跨人/开源 PR 采用短命分支 + 落后时 `git fetch && git rebase origin/main` + `git push --force-with-lease`（高并发仓库优先 Merge Queue）+ `Squash & Merge` + 自动删除远端分支；分支落后过久或与新冻结契约硬冲突时弃旧分支基于最新 `main` 重放意图与守卫测试，不硬解腐烂冲突。
-   - **公开仓库隐私卫生**：向公开仓库提交前检查 `user.email`，优先使用 GitHub noreply 隐私邮箱；发现历史已含个人邮箱时未经用户确认不擅自改写已有主干历史。
-8. **Unix 架构标尺与反膨胀熔断（跨仓库全局默认）**：
-   - **动手前先对齐与守原语**：非 ≤5 步微调的新需求/跨模块改动，严禁未对齐就开写；先核对核心语义无歧义、优先组合既有核心原语（3–5 个，上限 7 个）、绝不为纯函数可算的派生值另存需同步副本；
-   - **根设计错位即熔断**：落地需求若被迫跨 ≥3 个模块散落特例、叠兼容代理壳或令单模块黑盒膨胀，立即停止增量堆码，向人提出「最小止血 vs 重塑核心原语（含删旧代码与旧测试）」选项由人拍板；
-   - **测试钉细腰、禁浇水泥**：测试只钉狭窄公开契约与状态不变量，不耦合易碎内部实现；重构根架构时连错抽象带旧测试一起删，重写少量高密度契约/表驱动测试。
+1. **动手前对齐与原语守恒**：超 5 步改动先过三问——核心语义/边界无歧义（有歧义严禁脑补开写，先给 2–3 带取舍选项对齐）、优先组合既有核心原语（3~5 个，上限 7 个）、禁为纯函数可算派生值另存同步副本；100–200 行纯算法零依赖直写，外部标准语法/密码学用成熟解析器。
+2. **根设计错位即熔断**：若需求被迫跨 ≥3 模块散落特例、叠兼容代理壳/同名包装或令单模块黑盒膨胀，立即停码停堆测试，向人报告根因并给「最小止血 vs 重塑核心原语（含待删旧代码与旧测试）」选项由人拍板。
+3. **防御式编码与反测试水泥**：Fail-Closed、禁 `?.`/`??` 掩盖契约、禁 `sleep`/`setTimeout(0)` 等就绪、直改原函数禁 `_old/_backup`、动前查 `git status` 严护未提交与未跟踪现场；测试只钉狭窄契约细腰与不变量（禁为内部拆分浇水泥，重塑架构连旧测试一并删），核心测试必做 `Broken by hand`，交卷跑全仓门禁，GUI 变更截真图肉眼自检。
+4. **Git 线性原子主干**：`main` 只收经验收的线性原子提交（禁 `wip:` 与菱形 `merge commit`，Body 记意图/根因与破壁证据）；开发隔离于本地短命分支/Worktree（不推远端，完即删），按最小可独立回滚单元 Squash 入 `main`；禁改写/强推 `main` 历史；公开仓用 noreply 隐私邮箱。
+5. **AGY 分层派发与看门狗**：
+   - **Orchestrator 双模型（默认首选）**：常规单切片直接走 AGY 原生 Orchestrator（旗舰）+ Executor（次旗舰编码），不套壳拉团队；
+   - **`invoke_subagent`（隔离与轻并行）**：`research`（只读探索）与 `browser`（独立 GUI `Tester`）用 `Model: "flash"`；终端 `Tester` 或 1–2 个正交并行写用 `Workspace: "share"`（同工作树写并发上限 `1`），重推理指定 `Model: "pro"`；
+   - **`/swarm` / `/teamwork`（仅用户显式触发）**：成员名带前缀且全局唯一，先确认 Squash 入 `main` 再 `swarm(action="kill")` 回收；
+   - **反假死看门狗**：派生编码/验收子代理挂 `schedule(DurationSeconds=600~900, TimerCondition="any")`，后台长任务挂 `schedule(DurationSeconds=300~600, TimerCondition="<taskId或any>")`，唤醒先看状态与实时心跳（推进中则续期，僵死才 `kill`）；本地测试配显式硬超时禁嵌套抢构建锁。
+6. **异源第二大脑（`gpt-peer`）**：在 0→1 `debate`、连修两次失败 `debug`、契约 `adversarial-tests`、`first-principles` 体检、`diff`/`plan` 审计与显式 `--worktree-write` 攻坚按需调用本机 Codex CLI（沿用本机配置，默认 `xhigh`）；日常 GUI 验收留在原生 `browser` subagent。
+7. **人机极简 Issue 开关**：`[直接修]`/`fix` 直接修验交付；`[先讨论]`/`discuss` 严禁写代码，先查代码给 2–3 选项对齐；`[先记着]` 入待办池；口语 Issue 先用 3 行规整。
 ```
 
 > **为什么需要第 5 条看门狗**：AGY 的后台 `run_command` 默认没有硬超时，且消息机制要求 Agent 结束回合等待自动唤醒。一旦子代理跑的测试脚本发生自死锁或浏览器句柄挂死，就会出现“子代理无限等后台任务、主控无限等子代理”的双层静默假死；用 AGY 原生 `schedule(..., TimerCondition=...)` 挂条件取消闹钟，正常完工零开销，卡死时能自动破冰，仍在健康推进时看心跳续期即可。
@@ -85,7 +73,7 @@ AGY 的 **Settings → Models & Usage → Orchestrator Settings** 现已支持�
 ## 四、第 3 步：对接异源第二大脑与双向互审（可选）
 
 - **纯 AGY 内部方案**：使用显式 `/swarm` 且账号内异源模型配额充裕时，可为只读顾问/审计成员指定异源旗舰模型；
-- **接入外部异源 CLI（如本机 Codex CLI / Claude Code，推荐——走独立额度）**：在 `~/.gemini/config/plugins/aperture/skills/` 下新增本机私有 Skill（如 `gpt-peer`），按 [跨模型异源协作与交叉审计参考实现](../../skills/multi-agent-collab/references/cross-model-audit.md) 封装：
+- **接入外部异源 CLI（如本机 Codex CLI / Claude Code，推荐——走独立额度）**：在 `~/.gemini/config/plugins/aperture/skills/` 下新增本机私有 Skill（如 `gpt-peer`），按 [跨模型异源协作与交叉审计参考实现](../../skills/arch-review/references/cross-model-audit.md) 封装：
   - 支持全周期多模式：`debate`（0→1 方案互搏）、`debug`（疑难排错破盲）、`adversarial-tests`（对抗边界测试矩阵）、`first-principles`（第一性全局架构体检）、`plan`（方案红队）、`diff`（合并前 0 噪音实证审计），以及显式 `--worktree-write` 才开启的 `implement`（隔离 Git Worktree 专项攻坚 + 主控双向反审）；
   - 默认强制只读沙盒 + 一次性无痕会话 + 非交互模式 + 隔离临时输出文件（要求完整 `turn.completed` 才发布，杜绝复用旧报告）；
   - 启用 JSONL 事件流实时心跳 + **分态空闲超时**（思考态按 `--effort` 自适应、本地命令 `120s`、收尾态 `30s`）+ **活锁熔断与 Fail-Fast** + 捕获 `SIGTERM` 的整组 `SIGTERM → SIGKILL` 清理，替代单一机械总超时；

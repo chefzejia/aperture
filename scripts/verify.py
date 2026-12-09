@@ -8,7 +8,7 @@ Checks:
    `|` blocks; rejects flow collections `{...}`/`[...]`, unterminated quotes or
    brackets, duplicate keys, and malformed lines), with non-empty `name` matching
    the directory name, `version` matching root `VERSION`, and non-empty
-   `description`, and stays within the `MAX_SKILL_BYTES` (18,500 bytes) Aperture budget.
+   `description`, and stays within the `MAX_SKILL_BYTES` (10,000 bytes) Aperture budget.
 3. Every tracked or untracked-unignored non-template `.md` file has valid inline
    and reference-style relative Markdown links (handling backtick/tilde fences,
    multi-backtick inline code spans, percent-encoded paths/anchors, link titles,
@@ -18,8 +18,8 @@ Checks:
 5. Template files (`*.template.md`) exist only under `skills/*/assets/`, and none
    are named `AGENTS.md` or `CLAUDE.md` (which could be accidentally auto-loaded
    by agent hosts); JSON and YAML templates under `skills/*/assets/` are valid.
-6. Every skill under `skills/` is routed in `AGENTS.md` and covered by at least
-   one scenario in `evals/scenarios.toml`.
+6. Every skill under `skills/` is routed in `AGENTS.md`, and `rules/constitution.md`
+   exists, is non-empty, and stays within `MAX_CONSTITUTION_LINES` (60 lines).
 7. Tracked files (`git ls-files -z`) contain no `.DS_Store`, `*_backup*`, or `*_old*`
    artifacts, and untracked unignored files (`--others --exclude-standard`) are clean.
 """
@@ -30,7 +30,6 @@ import json
 import re
 import subprocess
 import sys
-import tomllib
 import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
@@ -42,7 +41,8 @@ HEADING_RE = re.compile(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 INLINE_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 REF_DEF_RE = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*(\S+)")
 FORBIDDEN_ASSET_NAMES = {"AGENTS.md", "CLAUDE.md"}
-MAX_SKILL_BYTES = 18_500
+MAX_SKILL_BYTES = 10_000
+MAX_CONSTITUTION_LINES = 60
 
 
 def read_root_version(errors: list[str], root: Path = ROOT) -> str:
@@ -484,7 +484,24 @@ def check_asset_templates(candidates: list[Path], errors: list[str], root: Path 
                     )
 
 
-def check_skill_routing_and_eval_coverage(errors: list[str], root: Path = ROOT) -> None:
+def check_skill_routing_and_constitution(errors: list[str], root: Path = ROOT) -> None:
+    constitution = root / "rules" / "constitution.md"
+    if not constitution.is_file():
+        errors.append(
+            "rules/constitution.md: missing always-on constitution file | Fix: create rules/constitution.md (<= 60 lines)"
+        )
+    else:
+        text = constitution.read_text(encoding="utf-8")
+        if not text.strip():
+            errors.append(
+                "rules/constitution.md: constitution must be non-empty | Fix: populate rules/constitution.md with always-on rules"
+            )
+        line_count = len(text.splitlines())
+        if line_count > MAX_CONSTITUTION_LINES:
+            errors.append(
+                f"rules/constitution.md: {line_count} lines exceeds budget ({MAX_CONSTITUTION_LINES} lines) | Fix: trim rules/constitution.md to <= {MAX_CONSTITUTION_LINES} lines or move low-frequency details to docs/playbooks/"
+            )
+
     skills_dir = root / "skills"
     if not skills_dir.is_dir():
         return
@@ -501,36 +518,13 @@ def check_skill_routing_and_eval_coverage(errors: list[str], root: Path = ROOT) 
         errors.append(
             "AGENTS.md: missing root AGENTS.md routing file | Fix: create AGENTS.md linking each skills/<name>/SKILL.md"
         )
-    else:
-        agents_text = agents_md.read_text(encoding="utf-8")
-        for name in skill_names:
-            target = f"skills/{name}/SKILL.md"
-            if target not in agents_text:
-                errors.append(
-                    f"AGENTS.md: missing routing entry for '{name}' | Fix: add a routing entry linking {target} in AGENTS.md"
-                )
-
-    scenarios_file = root / "evals" / "scenarios.toml"
-    if not scenarios_file.is_file():
-        errors.append(
-            "evals/scenarios.toml: missing replay scenarios file | Fix: create evals/scenarios.toml covering each skill"
-        )
         return
-    try:
-        scenarios_data = tomllib.loads(scenarios_file.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        errors.append(
-            f"evals/scenarios.toml: invalid TOML ({exc}) | Fix: fix TOML syntax in evals/scenarios.toml"
-        )
-        return
-    covered: set[str] = set()
-    for s in scenarios_data.get("scenario", []):
-        if isinstance(s, dict):
-            covered.update(str(sk) for sk in s.get("skills", []))
+    agents_text = agents_md.read_text(encoding="utf-8")
     for name in skill_names:
-        if name not in covered:
+        target = f"skills/{name}/SKILL.md"
+        if target not in agents_text:
             errors.append(
-                f"evals/scenarios.toml: skill '{name}' has no replay scenario coverage | Fix: add at least one fidelity replay scenario referencing skills = [\"{name}\"] in evals/scenarios.toml"
+                f"AGENTS.md: missing routing entry for '{name}' | Fix: add a routing entry linking {target} in AGENTS.md"
             )
 
 
@@ -565,7 +559,7 @@ def verify_repo(root: Path = ROOT) -> tuple[str, int, int, list[str]]:
     skill_count = check_skills_frontmatter(root_version, errors, root=root)
     md_count = check_markdown_and_templates(candidates, errors, root=root)
     check_asset_templates(candidates, errors, root=root)
-    check_skill_routing_and_eval_coverage(errors, root=root)
+    check_skill_routing_and_constitution(errors, root=root)
     check_hygiene(tracked, errors, root=root)
     return root_version, skill_count, md_count, errors
 

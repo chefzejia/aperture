@@ -3,38 +3,33 @@
 > **Focus infinite intelligence into finite purpose.**
 > **以有限之孔径，聚无限之智能。**
 
-本项目研究 Agent 时代如何用有限的规则、边界与审美孔径（Aperture）驾驭近乎无限的硅基算力，并将经过验证的方法沉淀为**工具无关、自解释的 Skills**。
+本项目研究 Agent 时代如何以极简正交的边界驾驭硅基算力，沉淀为 **1 份常驻宪法 + 4 个正交 Skill + 2 份按需 Playbook**（工具与模型无关）。
 
 ## 架构与路由
 
+- **常驻底线（Every Turn）**：
+  - [常驻工程与协作宪法](rules/constitution.md) — 动手前原语三问、架构熔断、防御式编码与反测试水泥、Git 线性主干、角色隔离、Issue 三开关
 - **底层公理（Why）**：
-  - [人机协同模型](docs/core/agentic-work-model.md) — 控制面透明 vs 执行面黑盒、三层工作状态与人的四个支点（定界·造台·证伪·审美）
-  - [AI-Native 第一性原理](docs/core/ai-native-first-principles.md) — 从代码抽象走向规则抽象、审视旧时代妥协层与跨领域反证门禁
-  - [Skill 设计规范](docs/core/skill-design.md) — Skill 即代码、独立自封闭与迭代漏斗
-- **核心交付（Skills，How）**：
-  - [项目治理](skills/project-governance/SKILL.md) — 极简起步、核心与易腐边缘隔离及按需文档模板
-  - [工程与验证纪律](skills/engineering-discipline/SKILL.md) — 双速调试与实验台先行（Harness-First）、防御式编码、反 Slop 单测与垂直单向 DAG
-  - [多 Agent 协作](skills/multi-agent-collab/SKILL.md) — 统一协作内核（Brain / Router / Worker / Tester / 异源 Auditor）、单宿主原生编排与跨窗口 Git 总线双拓扑及隔离 Worktree 并行协议
-  - [反馈与自迭代闭环](skills/feedback-loop/SKILL.md) — L2+ 上线产品的隐私脱敏采集、自底向上错误分析、评测飞轮（`pass@k` / `pass^k`、`Cap→Reg`）与受控半 RSI 闭环
-  - [知识库协同](skills/knowledge-base/SKILL.md) — 共同知识对象的构建、核对与维护
+  - [人机协同模型](docs/core/agentic-work-model.md) — 控制面透明 vs 执行面黑盒、人的四个支点与受控 RSI 三同心圆
+  - [AI-Native 第一性原理](docs/core/ai-native-first-principles.md) — 从代码抽象走向规则抽象、Unix 六条构造公理与跨领域反证门禁
+  - [Skill 设计规范](docs/core/skill-design.md) — 常驻宪法 vs 按需 Skill vs 参考手册分层、独立自封闭与真实验证
+- **四个严格正交 Skill（When Triggered）**：
+  - [项目治理](skills/project-governance/SKILL.md) — 新建或梳理仓库骨架、薄契约、核心原语表与模板脚手架
+  - [架构审视与逆熵](skills/arch-review/SKILL.md) — 0→1 方案互搏、疑难破盲、对抗测试、第一性体检、实证审计与 `net LOC < 0` 清理
+  - [知识库协同](skills/knowledge-base/SKILL.md) — Markdown 共同知识对象的构建、核对与维护
   - [网页图文研究包](skills/web-research-with-assets/SKILL.md) — 网页/推文离线剪藏、关键配图本地化与证据包构建
-- **调研归档（Lab）**：
-  - [研究文档](docs/research/README.md) — 特定工具（Orca、Herdr、Magpie 等）的实测与过程推演记录
-- **指令保真回放（Evals）**：
-  - [evals/scenarios.toml](evals/scenarios.toml) — 用全新单轮会话检验 Skill 指令理解与规则保真回归的情景与评分标准（非端到端工具执行验收），由 [evals/replay.py](evals/replay.py) 执行
+- **按需参考手册与调研（Reference）**：
+  - [上线反馈与受控自迭代](docs/playbooks/feedback-and-rsi.md) · [跨窗口双环与 Git 总线](docs/playbooks/dual-loop-git-bus.md) · [研究归档](docs/research/README.md)
 
 ## 核心约束
 
-1. **工具与协议解耦**：`docs/core/` 与 `skills/` 保持宿主与工具无关；特定软件的 CLI、模型型号与环境配置归入 `docs/research/` 或宿主本地配置。
-2. **Skill 即代码（独立自封闭与统一版本）**：每个 Skill 通过 `SKILL.md` 定义可执行步骤与红线（YAML Frontmatter 中的 `version` 必须与根目录 [`VERSION`](VERSION) 严格同步），通过 `references/` 自解释设计原理，通过 `assets/` 提供纯净版 `.template.md` 模板（避免使用 `AGENTS.md` 文件名以防被宿主误加载）；单个 `skills/<name>/` 目录内的相对链接必须 100% 自封闭，不向外逃逸。
-3. **单一事实来源**：修改任何结构或路径时，同步运行下方守卫检查验证全仓 Markdown 链接可解析性与 Frontmatter 契约。外部参考源码放在 `thirdparty/`（已 Git 忽略）。
+1. **工具与协议解耦**：`rules/`、`docs/core/` 与 `skills/` 保持宿主与模型无关；特定宿主配置归入 `docs/research/` 或本机插件配置。
+2. **极简预算与自封闭**：`rules/constitution.md` 不超过 60 行；每个 `skills/<name>/SKILL.md` 严格自封闭（相对链接不越出目录）、体积不超过 10,000 字节、`version` 与 [`VERSION`](VERSION) 一致；模板使用 `*.template.md` 且不得命名为 `AGENTS.md` / `CLAUDE.md`。
+3. **单一事实来源**：每条约束只归属一个文件。外部参考源码放在 `thirdparty/`（已 Git 忽略）。
 
 ## 修改与验证
 
 ```bash
 python3 scripts/verify.py
-python3 evals/replay.py check
 python3 -m unittest discover -s tests
 ```
-
-修改 Skill 正文时，先用 `evals/replay.py run` 对改动前的版本（`--ref <tag>`）和改动后的工作树各跑一次情景回放，再用 `evals/replay.py compare` 确认没有标准变差；需要 OpenAI 兼容的接口地址 `REPLAY_BASE_URL`。

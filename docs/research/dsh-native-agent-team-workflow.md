@@ -29,4 +29,4 @@
    - **常驻热节点复用**：下游 Router、Worker 与 Tester 作为常驻热会话（Warm Sessions）跨波次持续复用上下文前缀，实测常驻 Router 缓存命中率达 `98.62%`，常驻 Worker 缓存命中率达 `97.75%`。
    - **订阅直通**：同一项目连续波次的后续任务直接发给已驻留的具名会话，记录中省下约 37% 的读缓存 Token。
 
-> 本文早期记录的四重身份分工、`in_progress` 状态与调度板细则已不再使用；角色职责、调度板规则与排空循环的现行版本见 [multi-agent-collab](../../skills/multi-agent-collab/SKILL.md)。
+> 本文早期记录的四重身份分工、`in_progress` 状态与调度板细则已不再使用；日常单宿主底线见 [常驻宪法](../../rules/constitution.md)，跨窗口双环队列与唤醒协议的现行版本见 [双环与 Git 总线手册](../playbooks/dual-loop-git-bus.md)。

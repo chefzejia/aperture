@@ -150,16 +150,15 @@ def _default_plugin_metadata(version: str) -> dict:
         "version": version,
         "logo": "assets/logo.svg",
         "description": (
-            "AI-Native engineering discipline, minimal anti-rot project governance, "
-            "unified multi-agent collaboration (single-host & dual-loop), "
-            "feedback & bounded RSI loop, shared knowledge-base management, and "
-            "offline web research packages."
+            "Unix-minimal AI-Native constitution & 4 orthogonal skills: "
+            "project-governance, arch-review (cross-model critique & GC), "
+            "knowledge-base, and web-research-with-assets."
         ),
         "repository": "https://github.com/chefzejia/aperture",
         "suggestedPrompts": [
-            "按 project-governance 梳理并初始化本仓库的极简 AGENTS.md 与治理文档",
-            "按 engineering-discipline 的原语守恒、反 Slop 单测与破壁验证纪律审查当前改动",
-            "按 multi-agent-collab 规划或执行当前里程碑",
+            "按 project-governance 梳理并初始化本仓库的极简 AGENTS.md 与核心原语契约",
+            "按 arch-review 做一次第一性原理架构体检、方案互搏、实证审计或 net LOC < 0 逆熵清理",
+            "按 knowledge-base 整理当前资料进共享 Markdown 知识库",
         ],
     }
 
