@@ -17,16 +17,20 @@ Checks:
    inside a skill directory may resolve outside that `skills/<skill>/` boundary.
 5. Template files (`*.template.md`) exist only under `skills/*/assets/`, and none
    are named `AGENTS.md` or `CLAUDE.md` (which could be accidentally auto-loaded
-   by agent hosts).
-6. Tracked files (`git ls-files -z`) contain no `.DS_Store`, `*_backup*`, or `*_old*`
+   by agent hosts); JSON and YAML templates under `skills/*/assets/` are valid.
+6. Every skill under `skills/` is routed in `AGENTS.md` and covered by at least
+   one scenario in `evals/scenarios.toml`.
+7. Tracked files (`git ls-files -z`) contain no `.DS_Store`, `*_backup*`, or `*_old*`
    artifacts, and untracked unignored files (`--others --exclude-standard`) are clean.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
+import tomllib
 import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
@@ -43,11 +47,15 @@ FORBIDDEN_ASSET_NAMES = {"AGENTS.md", "CLAUDE.md"}
 def read_root_version(errors: list[str], root: Path = ROOT) -> str:
     version_file = root / "VERSION"
     if not version_file.is_file():
-        errors.append("VERSION: missing root VERSION file")
+        errors.append(
+            "VERSION: missing root VERSION file | Fix: create VERSION at repository root with a SemVer string (e.g. 1.0.0)"
+        )
         return ""
     ver = version_file.read_text(encoding="utf-8").strip()
     if not SEMVER_RE.match(ver):
-        errors.append(f"VERSION: '{ver}' is not valid SemVer (expected X.Y.Z)")
+        errors.append(
+            f"VERSION: '{ver}' is not valid SemVer (expected X.Y.Z) | Fix: set VERSION to X.Y.Z format (e.g. 1.0.0)"
+        )
     return ver
 
 
@@ -163,12 +171,16 @@ def parse_simple_frontmatter(fm_text: str, rel: Path, errors: list[str]) -> dict
             continue
         m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", line)
         if not m:
-            errors.append(f"{rel}: invalid YAML frontmatter line '{line}'")
+            errors.append(
+                f"{rel}: invalid YAML frontmatter line '{line}' | Fix: use flat 'key: value' YAML frontmatter pairs"
+            )
             i += 1
             continue
         key, rest = m.group(1), m.group(2).strip()
         if key in data:
-            errors.append(f"{rel}: duplicate YAML frontmatter key '{key}'")
+            errors.append(
+                f"{rel}: duplicate YAML frontmatter key '{key}' | Fix: remove duplicate '{key}' key in frontmatter"
+            )
         if rest and not rest.startswith(("'", '"')) and " #" in rest:
             rest = rest.split(" #", 1)[0].strip()
         if rest.startswith("#"):
@@ -191,7 +203,7 @@ def parse_simple_frontmatter(fm_text: str, rel: Path, errors: list[str]) -> dict
             continue
         if rest.startswith(("{", "[")):
             errors.append(
-                f"{rel}: unsupported or unterminated YAML flow collection for '{key}' (flat scalar required)"
+                f"{rel}: unsupported or unterminated YAML flow collection for '{key}' (flat scalar required) | Fix: replace flow collection with a plain scalar or '>'/'|' block scalar"
             )
             data[key] = ""
             i += 1
@@ -199,7 +211,9 @@ def parse_simple_frontmatter(fm_text: str, rel: Path, errors: list[str]) -> dict
         if (rest.startswith('"') and not rest.endswith('"')) or (
             rest.startswith("'") and not rest.endswith("'")
         ):
-            errors.append(f"{rel}: unterminated YAML value for '{key}'")
+            errors.append(
+                f"{rel}: unterminated YAML value for '{key}' | Fix: close the matching quote for '{key}' in frontmatter"
+            )
             data[key] = ""
             i += 1
             continue
@@ -220,34 +234,48 @@ def check_skills_frontmatter(expected_version: str, errors: list[str], root: Pat
     for subdir in sorted(p for p in skills_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
         skill_md = subdir / "SKILL.md"
         if not skill_md.is_file():
-            errors.append(f"skills/{subdir.name}: missing required SKILL.md")
+            errors.append(
+                f"skills/{subdir.name}: missing required SKILL.md | Fix: add skills/{subdir.name}/SKILL.md or remove the empty skill directory"
+            )
             continue
         checked += 1
         rel = skill_md.relative_to(root)
         content = skill_md.read_text(encoding="utf-8")
         if not content.startswith("---\n"):
-            errors.append(f"{rel}: missing opening YAML frontmatter '---'")
+            errors.append(
+                f"{rel}: missing opening YAML frontmatter '---' | Fix: start {rel} with a '---' YAML frontmatter block"
+            )
             continue
         parts = content[4:].split("\n---\n", 1)
         if len(parts) < 2:
-            errors.append(f"{rel}: missing closing YAML frontmatter '---'")
+            errors.append(
+                f"{rel}: missing closing YAML frontmatter '---' | Fix: close YAML frontmatter with a '---' line in {rel}"
+            )
             continue
         data = parse_simple_frontmatter(parts[0], rel, errors)
         name_val = data.get("name", "")
         ver_val = data.get("version", "")
         desc_val = data.get("description", "")
         if not name_val:
-            errors.append(f"{rel}: frontmatter 'name' must be non-empty")
+            errors.append(
+                f"{rel}: frontmatter 'name' must be non-empty | Fix: set 'name: {subdir.name}' in {rel} frontmatter"
+            )
         elif name_val != subdir.name:
-            errors.append(f"{rel}: frontmatter name '{name_val}' does not match directory '{subdir.name}'")
+            errors.append(
+                f"{rel}: frontmatter name '{name_val}' does not match directory '{subdir.name}' | Fix: set 'name: {subdir.name}' in {rel} frontmatter"
+            )
         if not ver_val:
-            errors.append(f"{rel}: frontmatter missing 'version'")
+            errors.append(
+                f"{rel}: frontmatter missing 'version' | Fix: set 'version: {expected_version or 'X.Y.Z'}' in {rel} frontmatter"
+            )
         elif expected_version and ver_val != expected_version:
             errors.append(
-                f"{rel}: frontmatter version '{ver_val}' does not match root VERSION '{expected_version}'"
+                f"{rel}: frontmatter version '{ver_val}' does not match root VERSION '{expected_version}' | Fix: update version in {rel} to '{expected_version}'"
             )
         if not desc_val:
-            errors.append(f"{rel}: frontmatter 'description' must be non-empty")
+            errors.append(
+                f"{rel}: frontmatter 'description' must be non-empty | Fix: add a non-empty 'description' in {rel} frontmatter"
+            )
     return checked
 
 
@@ -280,14 +308,18 @@ def validate_target(
     if target.startswith("#"):
         frag = unquote(target[1:]).strip().lower()
         if frag and frag not in collect_headings(md_file, heading_cache):
-            errors.append(f"{rel}: broken heading anchor '{target}'")
+            errors.append(
+                f"{rel}: broken heading anchor '{target}' | Fix: update anchor '{target}' in {rel} to match an existing heading"
+            )
         return
     path_part, sep, frag = target.partition("#")
     decoded_path = unquote(path_part)
     decoded_frag = unquote(frag)
     resolved = (md_file.parent / decoded_path).resolve()
     if not resolved.exists():
-        errors.append(f"{rel}: broken relative link '{raw_target}'")
+        errors.append(
+            f"{rel}: broken relative link '{raw_target}' | Fix: fix path '{raw_target}' in {rel} or restore the missing target file"
+        )
         return
     # Enforce self-containment for standalone skill packages:
     # Any file under `skills/<skill>/` must not link outside `skills/<skill>/`.
@@ -295,12 +327,14 @@ def validate_target(
         skill_root = (root / "skills" / rel.parts[1]).resolve()
         if not resolved.is_relative_to(skill_root):
             errors.append(
-                f"{rel}: link '{raw_target}' escapes standalone skill boundary 'skills/{rel.parts[1]}/'"
+                f"{rel}: link '{raw_target}' escapes standalone skill boundary 'skills/{rel.parts[1]}/' | Fix: move referenced content inside skills/{rel.parts[1]}/ or reference by skill name"
             )
             return
     if sep and decoded_frag and resolved.is_file() and resolved.suffix.lower() == ".md":
         if decoded_frag.lower() not in collect_headings(resolved, heading_cache):
-            errors.append(f"{rel}: broken target anchor '{raw_target}'")
+            errors.append(
+                f"{rel}: broken target anchor '{raw_target}' | Fix: update anchor '#{decoded_frag}' in {rel} to match a heading in {decoded_path}"
+            )
 
 
 def git_tracked_files(root: Path = ROOT) -> list[Path]:
@@ -339,7 +373,9 @@ def check_markdown_and_templates(candidates: list[Path], errors: list[str], root
         rel = md_file.relative_to(root)
         if md_file.name.endswith(".template.md"):
             if len(rel.parts) < 4 or rel.parts[0] != "skills" or rel.parts[2] != "assets":
-                errors.append(f"{rel}: template file must reside under skills/<skill>/assets/")
+                errors.append(
+                    f"{rel}: template file must reside under skills/<skill>/assets/ | Fix: move {rel} under skills/<skill>/assets/"
+                )
             continue
         if (
             len(rel.parts) >= 3
@@ -347,7 +383,9 @@ def check_markdown_and_templates(candidates: list[Path], errors: list[str], root
             and rel.parts[2] == "assets"
             and md_file.name in FORBIDDEN_ASSET_NAMES
         ):
-            errors.append(f"{rel}: forbidden filename {md_file.name} inside skill assets (use *.template.md)")
+            errors.append(
+                f"{rel}: forbidden filename {md_file.name} inside skill assets (use *.template.md) | Fix: rename {rel} to *.template.md"
+            )
         checked += 1
         body = strip_fenced_blocks(md_file.read_text(encoding="utf-8"))
         body_no_code = strip_inline_code_paragraphs(body)
@@ -360,11 +398,143 @@ def check_markdown_and_templates(candidates: list[Path], errors: list[str], root
     return checked
 
 
+def _has_unmatched_outer_quote(val: str) -> bool:
+    if not val or val[0] not in ('"', "'"):
+        return False
+    quote = val[0]
+    i = 1
+    while i < len(val):
+        ch = val[i]
+        if quote == '"' and ch == "\\" and i + 1 < len(val):
+            i += 2
+            continue
+        if ch == quote:
+            if quote == "'" and i + 1 < len(val) and val[i + 1] == "'":
+                i += 2
+                continue
+            rest = val[i + 1 :].strip()
+            return bool(rest and not rest.startswith("#"))
+        i += 1
+    return True
+
+
+def check_asset_templates(candidates: list[Path], errors: list[str], root: Path = ROOT) -> None:
+    for path in candidates:
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root)
+        if len(rel.parts) < 4 or rel.parts[0] != "skills" or rel.parts[2] != "assets":
+            continue
+        suffix = path.suffix.lower()
+        if suffix == ".json":
+            try:
+                decoded = json.loads(path.read_text(encoding="utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                errors.append(
+                    f"{rel}: invalid JSON template ({exc}) | Fix: fix JSON syntax in {rel}"
+                )
+                continue
+            if not isinstance(decoded, (dict, list)):
+                errors.append(
+                    f"{rel}: JSON template must decode to an object or array | Fix: wrap {rel} top-level value in {{...}} or [...]"
+                )
+        elif suffix in (".yml", ".yaml"):
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError as exc:
+                errors.append(
+                    f"{rel}: invalid UTF-8 YAML template ({exc}) | Fix: re-encode {rel} as valid UTF-8"
+                )
+                continue
+            if not text.strip():
+                errors.append(
+                    f"{rel}: empty YAML template | Fix: populate {rel} with valid YAML or delete it"
+                )
+                continue
+            block_indent: int | None = None
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if re.match(r"^ *\t", line):
+                    errors.append(
+                        f"{rel}:{lineno}: tab indentation is forbidden in YAML | Fix: replace leading tabs with spaces in {rel}:{lineno}"
+                    )
+                    continue
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                indent = len(line) - len(line.lstrip(" "))
+                if block_indent is not None:
+                    if indent > block_indent:
+                        continue
+                    block_indent = None
+                m = re.match(r"^ *(?:-\s+)?[A-Za-z0-9_.-]+:\s*(.*)$", line)
+                if not m:
+                    continue
+                rest = m.group(1).strip()
+                if rest in ("|", ">", "|-", ">-", "|+", ">+"):
+                    block_indent = indent
+                    continue
+                if _has_unmatched_outer_quote(rest):
+                    errors.append(
+                        f"{rel}:{lineno}: unmatched outer quote in YAML value | Fix: close the matching quote in {rel}:{lineno}"
+                    )
+
+
+def check_skill_routing_and_eval_coverage(errors: list[str], root: Path = ROOT) -> None:
+    skills_dir = root / "skills"
+    if not skills_dir.is_dir():
+        return
+    skill_names = sorted(
+        p.name
+        for p in skills_dir.iterdir()
+        if p.is_dir() and not p.name.startswith(".") and (p / "SKILL.md").is_file()
+    )
+    if not skill_names:
+        return
+
+    agents_md = root / "AGENTS.md"
+    if not agents_md.is_file():
+        errors.append(
+            "AGENTS.md: missing root AGENTS.md routing file | Fix: create AGENTS.md linking each skills/<name>/SKILL.md"
+        )
+    else:
+        agents_text = agents_md.read_text(encoding="utf-8")
+        for name in skill_names:
+            target = f"skills/{name}/SKILL.md"
+            if target not in agents_text:
+                errors.append(
+                    f"AGENTS.md: missing routing entry for '{name}' | Fix: add a routing entry linking {target} in AGENTS.md"
+                )
+
+    scenarios_file = root / "evals" / "scenarios.toml"
+    if not scenarios_file.is_file():
+        errors.append(
+            "evals/scenarios.toml: missing replay scenarios file | Fix: create evals/scenarios.toml covering each skill"
+        )
+        return
+    try:
+        scenarios_data = tomllib.loads(scenarios_file.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        errors.append(
+            f"evals/scenarios.toml: invalid TOML ({exc}) | Fix: fix TOML syntax in evals/scenarios.toml"
+        )
+        return
+    covered: set[str] = set()
+    for s in scenarios_data.get("scenario", []):
+        if isinstance(s, dict):
+            covered.update(str(sk) for sk in s.get("skills", []))
+    for name in skill_names:
+        if name not in covered:
+            errors.append(
+                f"evals/scenarios.toml: skill '{name}' has no replay scenario coverage | Fix: add at least one fidelity replay scenario referencing skills = [\"{name}\"] in evals/scenarios.toml"
+            )
+
+
 def check_hygiene(tracked: list[Path], errors: list[str], root: Path = ROOT) -> None:
     for path in tracked:
         rel = path.relative_to(root)
         if path.name == ".DS_Store" or "_backup" in path.name or "_old" in path.name:
-            errors.append(f"{rel}: forbidden hygiene artifact tracked by git")
+            errors.append(
+                f"{rel}: forbidden hygiene artifact tracked by git | Fix: run 'git rm {rel}' and remove local junk artifacts"
+            )
     untracked = subprocess.run(
         ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"],
         capture_output=True,
@@ -376,7 +546,9 @@ def check_hygiene(tracked: list[Path], errors: list[str], root: Path = ROOT) -> 
         rel_str = raw.decode("utf-8")
         name = Path(rel_str).name
         if name == ".DS_Store" or "_backup" in name or "_old" in name:
-            errors.append(f"{rel_str}: forbidden untracked hygiene artifact in working tree")
+            errors.append(
+                f"{rel_str}: forbidden untracked hygiene artifact in working tree | Fix: delete {rel_str} from the working tree"
+            )
 
 
 def verify_repo(root: Path = ROOT) -> tuple[str, int, int, list[str]]:
@@ -386,6 +558,8 @@ def verify_repo(root: Path = ROOT) -> tuple[str, int, int, list[str]]:
     candidates = git_candidate_files(root=root)
     skill_count = check_skills_frontmatter(root_version, errors, root=root)
     md_count = check_markdown_and_templates(candidates, errors, root=root)
+    check_asset_templates(candidates, errors, root=root)
+    check_skill_routing_and_eval_coverage(errors, root=root)
     check_hygiene(tracked, errors, root=root)
     return root_version, skill_count, md_count, errors
 

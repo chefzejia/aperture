@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "evals"))
 
 import replay  # noqa: E402
+import sync_plugin  # noqa: E402
 import verify  # noqa: E402
 
 
@@ -48,6 +49,16 @@ def _init_min_aperture_repo(repo: Path) -> None:
         "---\nname: demo\nversion: 1.0.0\ndescription: >\n  Demo skill.\n---\n\n# Demo\n",
         encoding="utf-8",
     )
+    (repo / "AGENTS.md").write_text("# Demo Repo\n\n- [demo](skills/demo/SKILL.md)\n", encoding="utf-8")
+    evals_dir = repo / "evals"
+    evals_dir.mkdir(parents=True)
+    (evals_dir / "scenarios.toml").write_text(
+        '[[scenario]]\nid = "demo-basic"\nskills = ["demo"]\nprompt = "hi"\ncriteria = ["ok"]\n',
+        encoding="utf-8",
+    )
+    assets_dir = repo / "assets"
+    assets_dir.mkdir(parents=True)
+    (assets_dir / "logo.svg").write_text("<svg></svg>\n", encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "init")
 
@@ -60,7 +71,7 @@ class VerifyGuardTests(unittest.TestCase):
             ver, skills, mds, errors = verify.verify_repo(repo)
             self.assertEqual(ver, "1.0.0")
             self.assertEqual(skills, 1)
-            self.assertEqual(mds, 1)
+            self.assertEqual(mds, 2)
             self.assertEqual(errors, [])
 
     def test_untracked_skill_link_escape_and_broken_link_caught(self) -> None:
@@ -141,6 +152,144 @@ class VerifyGuardTests(unittest.TestCase):
                 )
                 _, _, _, errors = verify.verify_repo(repo)
                 self.assertTrue(errors, f"expected verify_repo to reject description: {bad_desc}")
+
+    def test_asset_json_and_yaml_templates_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _init_min_aperture_repo(repo)
+            assets = repo / "skills" / "demo" / "assets"
+            assets.mkdir()
+            (assets / "bad.template.json").write_text("{broken json", encoding="utf-8")
+            (assets / "bad.yml").write_text("name: ok\n\tbad: indent\n", encoding="utf-8")
+            (assets / "unclosed.yaml").write_text('title: "unterminated\n', encoding="utf-8")
+            _, _, _, errors = verify.verify_repo(repo)
+            self.assertTrue(any("bad.template.json" in e and "Fix:" in e for e in errors), errors)
+            self.assertTrue(any("bad.yml" in e and "Fix:" in e for e in errors), errors)
+            self.assertTrue(any("unclosed.yaml" in e and "Fix:" in e for e in errors), errors)
+
+    def test_missing_skill_routing_and_eval_coverage_caught(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _init_min_aperture_repo(repo)
+            extra = repo / "skills" / "extra"
+            extra.mkdir(parents=True)
+            (extra / "SKILL.md").write_text(
+                "---\nname: extra\nversion: 1.0.0\ndescription: Extra.\n---\n\n# Extra\n",
+                encoding="utf-8",
+            )
+            _, _, _, errors = verify.verify_repo(repo)
+            self.assertTrue(any("AGENTS.md" in e and "extra" in e and "Fix:" in e for e in errors), errors)
+            self.assertTrue(any("scenarios.toml" in e and "extra" in e and "Fix:" in e for e in errors), errors)
+
+
+class SyncPluginTests(unittest.TestCase):
+    def test_dry_run_makes_zero_writes_and_sync_preserves_third_party_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            repo.mkdir()
+            _init_min_aperture_repo(repo)
+            plugin_dir = base / "plugin"
+            agents_dir = base / "agents"
+
+            # --dry-run must not even create missing target directories.
+            actions, errors = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir, dry_run=True)
+            self.assertEqual(errors, [])
+            self.assertTrue(actions)
+            self.assertFalse(plugin_dir.exists())
+            self.assertFalse(agents_dir.exists())
+
+            # Seed local private dir + custom plugin.json + third-party symlink.
+            (plugin_dir / "skills" / "gpt-peer").mkdir(parents=True)
+            (plugin_dir / "skills" / "gpt-peer" / "SKILL.md").write_text("private", encoding="utf-8")
+            (plugin_dir / "plugin.json").write_text(
+                json.dumps(
+                    {
+                        "name": "aperture",
+                        "displayName": "Aperture Custom",
+                        "version": "0.9.0",
+                        "customField": ["keep-me"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            third_party_src = base / "external-skill"
+            third_party_src.mkdir()
+            agents_dir.mkdir(parents=True)
+            (agents_dir / "external-skill").symlink_to(third_party_src.resolve())
+
+            # --check reports drift before syncing without mutating anything.
+            drifts, errors = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir, check=True)
+            self.assertEqual(errors, [])
+            self.assertTrue(drifts)
+            self.assertFalse((plugin_dir / "skills" / "demo").exists())
+
+            # Full sync updates symlinks & version while keeping custom keys and private/third-party entries.
+            actions, errors = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir)
+            self.assertEqual(errors, [])
+            self.assertTrue(actions)
+            self.assertEqual(
+                (plugin_dir / "skills" / "demo").resolve(),
+                (repo / "skills" / "demo").resolve(),
+            )
+            self.assertEqual(
+                (agents_dir / "demo").resolve(),
+                (repo / "skills" / "demo").resolve(),
+            )
+            self.assertEqual(
+                (plugin_dir / "assets" / "logo.svg").resolve(),
+                (repo / "assets" / "logo.svg").resolve(),
+            )
+            self.assertTrue((plugin_dir / "skills" / "gpt-peer" / "SKILL.md").is_file())
+            self.assertEqual((agents_dir / "external-skill").resolve(), third_party_src.resolve())
+
+            meta = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["version"], "1.0.0")
+            self.assertEqual(meta["displayName"], "Aperture Custom")
+            self.assertEqual(meta["customField"], ["keep-me"])
+
+            # --check is now clean (exit 0 equivalent).
+            drifts, errors = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir, check=True)
+            self.assertEqual(errors, [])
+            self.assertEqual(drifts, [])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    sync_plugin.main(["--repo", str(repo), "--plugin-dir", str(plugin_dir), "--agents-dir", str(agents_dir), "--check"]),
+                    0,
+                )
+
+            # Drift when VERSION bumps or a new skill appears.
+            (repo / "VERSION").write_text("1.0.1\n", encoding="utf-8")
+            drifts, errors = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir, check=True)
+            self.assertEqual(errors, [])
+            self.assertTrue(any("version" in d for d in drifts), drifts)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    sync_plugin.main(["--repo", str(repo), "--plugin-dir", str(plugin_dir), "--agents-dir", str(agents_dir), "--check"]),
+                    1,
+                )
+
+            # Removing a skill from repo prunes stale Aperture symlink without touching third-party/private dirs.
+            (repo / "skills" / "obsolete").mkdir(parents=True)
+            (repo / "skills" / "obsolete" / "SKILL.md").write_text(
+                "---\nname: obsolete\nversion: 1.0.1\ndescription: Old.\n---\n", encoding="utf-8"
+            )
+            _, errors = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir)
+            self.assertEqual(errors, [])
+            self.assertTrue((plugin_dir / "skills" / "obsolete").is_symlink())
+            self.assertTrue((agents_dir / "obsolete").is_symlink())
+
+            for p in (repo / "skills" / "obsolete").rglob("*"):
+                if p.is_file():
+                    p.unlink()
+            (repo / "skills" / "obsolete").rmdir()
+
+            actions, errors = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir)
+            self.assertEqual(errors, [])
+            self.assertFalse(os.path.lexists(plugin_dir / "skills" / "obsolete"))
+            self.assertFalse(os.path.lexists(agents_dir / "obsolete"))
+            self.assertTrue((plugin_dir / "skills" / "gpt-peer" / "SKILL.md").is_file())
+            self.assertEqual((agents_dir / "external-skill").resolve(), third_party_src.resolve())
 
 
 class ReplayTests(unittest.TestCase):
