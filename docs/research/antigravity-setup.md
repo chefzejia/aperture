@@ -1,8 +1,8 @@
 # Antigravity（AGY）落地复刻指南
 
-**事实核查时间**：2026-11-27（对应 Antigravity Customization System：全局配置根 `~/.gemini/config/`、工作区级 `.agents/`、原生 **Orchestrator Settings** 双模型配置、`invoke_subagent` / `browser` subagent 与显式 `/swarm`、`/teamwork`）
+**事实核查时间**：2026-12-09（对应 Antigravity Customization System：全局配置根 `~/.gemini/config/`、工作区级 `.agents/`、原生 **Orchestrator Settings** 双模型配置、`invoke_subagent` / `browser` subagent 与显式 `/swarm`、`/teamwork`）
 
-本指南面向以 **Antigravity（AGY）** 为主力宿主的开发者，说明如何将本仓的 5 个通用 Skill、动态模型路由偏好与只读异源审计器无痛接入 AGY，同时保持业务仓库和公开 Skill 100% 宿主与模型无关。
+本指南面向以 **Antigravity（AGY）** 为主力宿主的开发者，说明如何将本仓的全部通用 Skill、动态模型路由偏好与只读异源审计器无痛接入 AGY，同时保持业务仓库和公开 Skill 100% 宿主与模型无关。
 
 ---
 
@@ -14,39 +14,24 @@
 
 ---
 
-## 二、第 1 步：用软链挂载全局 `aperture` 插件（零副本同步）
+## 二、第 1 步：用 `sync_plugin.py` 挂载全局 `aperture` 插件（零硬编码清单、零副本同步）
 
 将 `<path-to-aperture>` 替换为你本机克隆 `aperture` 仓库的绝对路径：
 
 ```bash
 APERTURE_DIR="<path-to-aperture>"
-PLUGIN_DIR="$HOME/.gemini/config/plugins/aperture"
 
-mkdir -p "$PLUGIN_DIR/skills" "$PLUGIN_DIR/assets" "$PLUGIN_DIR/rules"
+# 1. 预演变更（零写入）
+python3 "$APERTURE_DIR/scripts/sync_plugin.py" --dry-run --agents-dir "$HOME/.agents/skills"
 
-# 1. 软链全部 5 个核心 Skill 与 Logo（单一事实来源，拉取仓库更新自动生效）
-for s in engineering-discipline project-governance multi-agent-collab knowledge-base web-research-with-assets; do
-  ln -sfn "$APERTURE_DIR/skills/$s" "$PLUGIN_DIR/skills/$s"
-done
-ln -sfn "$APERTURE_DIR/assets/logo.svg" "$PLUGIN_DIR/assets/logo.svg"
+# 2. 自动发现 skills/*/ 挂载全部 Skill 软链、logo，并把根 VERSION 同步至 plugin.json（保留自定义字段与私有目录）
+python3 "$APERTURE_DIR/scripts/sync_plugin.py" --agents-dir "$HOME/.agents/skills"
 
-# 2. 写入插件清单 plugin.json
-cat > "$PLUGIN_DIR/plugin.json" <<'EOF'
-{
-  "name": "aperture",
-  "displayName": "Aperture",
-  "version": "1.8.0",
-  "logo": "assets/logo.svg",
-  "description": "AI-Native engineering discipline, minimal anti-rot project governance, unified multi-agent collaboration, shared knowledge-base management, and offline web research packages.",
-  "repository": "https://github.com/chefzejia/aperture",
-  "suggestedPrompts": [
-    "按 project-governance 梳理并初始化本仓库的极简 AGENTS.md 与治理文档",
-    "按 engineering-discipline 的反 Slop 单测与破壁验证纪律审查并加固当前改动",
-    "按 multi-agent-collab 单宿主原生编排模式拆分并实现当前里程碑"
-  ]
-}
-EOF
+# 3. 零漂移校验（已同步退出 0，有漂移退出 1）
+python3 "$APERTURE_DIR/scripts/sync_plugin.py" --check --agents-dir "$HOME/.agents/skills"
 ```
+
+若无需同步兼容家目录软链 `~/.agents/skills`，省略 `--agents-dir` 参数即可。每次 `git pull` 或发版后重跑一次上述命令（或 `--check`），即可自动接上新增 Skill、清理已退场软链并更新 `plugin.json` 版本号。
 
 ---
 
@@ -85,6 +70,10 @@ AGY 的 **Settings → Models & Usage → Orchestrator Settings** 现已支持�
    - **草稿态与主干账本分离**：`main` 只收经过验收的线性原子提交，严禁 `wip:` 半成品与菱形 `merge commit` 落入 `main`；完整里程碑/切片在本地短命分支或隔离 Worktree（`.tmp/worktrees/` 或宿主原生 `share`）中开发与返工，验收（及按需审计）通过后按最小可独立回滚语义单元（单切片 = 1 条；多正交切片 = 每切片 1 条）**Squash 线性合入 `main`**，在 Commit Body 写明验证证据并立即删除本地分支与工作树；≤5 步 Fast Path 微调与上游契约冻结仍可直接单次干净提交到 `main`；绝不改写或强推已落入 `main` 的历史。
    - **远端零僵尸分支与跨人 PR**：本地探索与切片分支不推远端；跨人/开源 PR 采用短命分支 + 落后时 `git fetch && git rebase origin/main` + `git push --force-with-lease`（高并发仓库优先 Merge Queue）+ `Squash & Merge` + 自动删除远端分支；分支落后过久或与新冻结契约硬冲突时弃旧分支基于最新 `main` 重放意图与守卫测试，不硬解腐烂冲突。
    - **公开仓库隐私卫生**：向公开仓库提交前检查 `user.email`，优先使用 GitHub noreply 隐私邮箱；发现历史已含个人邮箱时未经用户确认不擅自改写已有主干历史。
+8. **Unix 架构标尺与反膨胀熔断（跨仓库全局默认）**：
+   - **动手前先对齐与守原语**：非 ≤5 步微调的新需求/跨模块改动，严禁未对齐就开写；先核对核心语义无歧义、优先组合既有核心原语（3–5 个，上限 7 个）、绝不为纯函数可算的派生值另存需同步副本；
+   - **根设计错位即熔断**：落地需求若被迫跨 ≥3 个模块散落特例、叠兼容代理壳或令单模块黑盒膨胀，立即停止增量堆码，向人提出「最小止血 vs 重塑核心原语（含删旧代码与旧测试）」选项由人拍板；
+   - **测试钉细腰、禁浇水泥**：测试只钉狭窄公开契约与状态不变量，不耦合易碎内部实现；重构根架构时连错抽象带旧测试一起删，重写少量高密度契约/表驱动测试。
 ```
 
 > **为什么需要第 5 条看门狗**：AGY 的后台 `run_command` 默认没有硬超时，且消息机制要求 Agent 结束回合等待自动唤醒。一旦子代理跑的测试脚本发生自死锁或浏览器句柄挂死，就会出现“子代理无限等后台任务、主控无限等子代理”的双层静默假死；用 AGY 原生 `schedule(..., TimerCondition=...)` 挂条件取消闹钟，正常完工零开销，卡死时能自动破冰，仍在健康推进时看心跳续期即可。
