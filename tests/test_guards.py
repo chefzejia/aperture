@@ -181,6 +181,16 @@ class VerifyGuardTests(unittest.TestCase):
             self.assertTrue(any("AGENTS.md" in e and "extra" in e and "Fix:" in e for e in errors), errors)
             self.assertTrue(any("scenarios.toml" in e and "extra" in e and "Fix:" in e for e in errors), errors)
 
+    def test_skill_size_budget_caught(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _init_min_aperture_repo(repo)
+            skill_md = repo / "skills" / "demo" / "SKILL.md"
+            header = "---\nname: demo\nversion: 1.0.0\ndescription: Demo.\n---\n\n# Demo\n\n"
+            skill_md.write_text(header + ("a" * (verify.MAX_SKILL_BYTES + 64)), encoding="utf-8")
+            _, _, _, errors = verify.verify_repo(repo)
+            self.assertTrue(any("exceeds Aperture budget" in e and "Fix:" in e for e in errors), errors)
+
 
 class SyncPluginTests(unittest.TestCase):
     def test_dry_run_makes_zero_writes_and_sync_preserves_third_party_entries(self) -> None:
@@ -479,6 +489,48 @@ class ReplayTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
                 self.assertEqual(replay.compare(a3, b3, scenarios), 2)
             self.assertIn("stale", err.getvalue())
+
+    def test_summarize_reports_pass_at_k_and_pass_power_k(self) -> None:
+        scenarios = [
+            {"id": "s1", "criteria": ["c1", "c2"]},
+            {"id": "s2", "criteria": ["c1", "c2"]},
+            {"id": "s3", "criteria": ["c1", "c2"]},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            single_dir = root / "single"
+            for sid in ("s1", "s2", "s3"):
+                self._write_record(single_dir, sid, "m1", ["c1", "c2"], [True, True], repeat=0)
+            single_out = io.StringIO()
+            with contextlib.redirect_stdout(single_out):
+                replay.summarize(single_dir, scenarios)
+            self.assertNotIn("pass@", single_out.getvalue())
+
+            multi_dir = root / "multi"
+            # s1: 3/3 full passes
+            for rep in range(3):
+                self._write_record(multi_dir, "s1", "m1", ["c1", "c2"], [True, True], repeat=rep)
+            # s2: 1/3 full passes (flaky)
+            self._write_record(multi_dir, "s2", "m1", ["c1", "c2"], [True, True], repeat=0)
+            self._write_record(multi_dir, "s2", "m1", ["c1", "c2"], [True, False], repeat=1)
+            self._write_record(multi_dir, "s2", "m1", ["c1", "c2"], [False, True], repeat=2)
+            # s3: 0/3 full passes
+            for rep in range(3):
+                self._write_record(multi_dir, "s3", "m1", ["c1", "c2"], [True, False], repeat=rep)
+
+            records, stale = replay.load_records(multi_dir, scenarios)
+            self.assertEqual(stale, [])
+            stats = replay.compute_pass_k(records, scenarios, ["m1"])
+            self.assertEqual(
+                stats["m1"],
+                {"total_scenarios": 3, "pass_at_k": 2, "pass_pow_k": 1, "k_values": [3]},
+            )
+            multi_out = io.StringIO()
+            with contextlib.redirect_stdout(multi_out):
+                replay.summarize(multi_dir, scenarios)
+            text = multi_out.getvalue()
+            self.assertIn("pass@3=2/3", text)
+            self.assertIn("pass^3=1/3", text)
 
 
 class GitBusHookTests(unittest.TestCase):

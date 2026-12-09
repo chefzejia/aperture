@@ -231,6 +231,36 @@ def load_records(run_dir: Path, scenarios: list[dict]) -> tuple[dict[tuple[str, 
     return records, stale
 
 
+def compute_pass_k(
+    records: dict[tuple[str, str], list[dict]],
+    scenarios: list[dict],
+    models: list[str],
+) -> dict[str, dict[str, object]]:
+    stats: dict[str, dict[str, object]] = {}
+    for m in models:
+        total = pass_at = pass_pow = 0
+        ks: set[int] = set()
+        for s in scenarios:
+            recs = records.get((s["id"], m), [])
+            if len(recs) < 2:
+                continue
+            total += 1
+            ks.add(len(recs))
+            full_passes = [bool(rec.get("results")) and all(r["pass"] for r in rec["results"]) for rec in recs]
+            if any(full_passes):
+                pass_at += 1
+            if all(full_passes):
+                pass_pow += 1
+        if total:
+            stats[m] = {
+                "total_scenarios": total,
+                "pass_at_k": pass_at,
+                "pass_pow_k": pass_pow,
+                "k_values": sorted(ks),
+            }
+    return stats
+
+
 def summarize(run_dir: Path, scenarios: list[dict]) -> None:
     records, stale = load_records(run_dir, scenarios)
     models = sorted({m for _, m in records})
@@ -249,6 +279,23 @@ def summarize(run_dir: Path, scenarios: list[dict]) -> None:
             row += f"{(f'{ok}/{n}' if n else '-'):>{col_w}}"
         print(row)
     print(f"{'total':32}" + "".join(f"{f'{a}/{b}':>{col_w}}" for a, b in totals.values()))
+    pass_k = compute_pass_k(records, scenarios, models)
+    if pass_k:
+        print("\nMulti-repeat scenario reliability (full-scenario pass):")
+        for m in models:
+            st = pass_k.get(m)
+            if not st:
+                continue
+            ks = st["k_values"]
+            assert isinstance(ks, list)
+            k_label = str(ks[0]) if len(ks) == 1 else "k"
+            total = int(st["total_scenarios"])  # type: ignore[arg-type]
+            pat = int(st["pass_at_k"])  # type: ignore[arg-type]
+            ppow = int(st["pass_pow_k"])  # type: ignore[arg-type]
+            print(
+                f"  {slug(m):<{col_w}} pass@{k_label}={pat}/{total} ({pat / total:.0%})  "
+                f"pass^{k_label}={ppow}/{total} ({ppow / total:.0%})"
+            )
     if stale:
         print(f"WARNING: ignored {len(stale)} stale record(s) in {run_dir.name}: {', '.join(stale)}", file=sys.stderr)
 

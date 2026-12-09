@@ -8,7 +8,7 @@ Checks:
    `|` blocks; rejects flow collections `{...}`/`[...]`, unterminated quotes or
    brackets, duplicate keys, and malformed lines), with non-empty `name` matching
    the directory name, `version` matching root `VERSION`, and non-empty
-   `description`.
+   `description`, and stays within the `MAX_SKILL_BYTES` (18,500 bytes) Aperture budget.
 3. Every tracked or untracked-unignored non-template `.md` file has valid inline
    and reference-style relative Markdown links (handling backtick/tilde fences,
    multi-backtick inline code spans, percent-encoded paths/anchors, link titles,
@@ -42,6 +42,7 @@ HEADING_RE = re.compile(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 INLINE_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 REF_DEF_RE = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*(\S+)")
 FORBIDDEN_ASSET_NAMES = {"AGENTS.md", "CLAUDE.md"}
+MAX_SKILL_BYTES = 18_500
 
 
 def read_root_version(errors: list[str], root: Path = ROOT) -> str:
@@ -275,6 +276,11 @@ def check_skills_frontmatter(expected_version: str, errors: list[str], root: Pat
         if not desc_val:
             errors.append(
                 f"{rel}: frontmatter 'description' must be non-empty | Fix: add a non-empty 'description' in {rel} frontmatter"
+            )
+        size = skill_md.stat().st_size
+        if size > MAX_SKILL_BYTES:
+            errors.append(
+                f"{rel}: size {size} bytes exceeds Aperture budget ({MAX_SKILL_BYTES} bytes) | Fix: move rationale/cold-path protocols to references/ or run net-LOC<0 GC to keep the skill prompt focused"
             )
     return checked
 
