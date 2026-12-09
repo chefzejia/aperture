@@ -1,6 +1,6 @@
 ---
 name: arch-review
-version: 1.9.0
+version: 2.0.0
 description: >
   提供工具无关的第一性架构审视、跨模型异源互搏（debate / debug / adversarial-tests / first-principles）、
   实证代码审计（diff / plan）与周期性逆熵瘦身（GC）闭环。
