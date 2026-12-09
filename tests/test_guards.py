@@ -211,8 +211,8 @@ class SyncPluginTests(unittest.TestCase):
             self.assertFalse(agents_dir.exists())
 
             # Seed local private dir + custom plugin.json + third-party symlink.
-            (plugin_dir / "skills" / "gpt-peer").mkdir(parents=True)
-            (plugin_dir / "skills" / "gpt-peer" / "SKILL.md").write_text("private", encoding="utf-8")
+            (plugin_dir / "skills" / "local-private").mkdir(parents=True)
+            (plugin_dir / "skills" / "local-private" / "SKILL.md").write_text("private", encoding="utf-8")
             (plugin_dir / "plugin.json").write_text(
                 json.dumps(
                     {
@@ -251,7 +251,7 @@ class SyncPluginTests(unittest.TestCase):
                 (plugin_dir / "assets" / "logo.svg").resolve(),
                 (repo / "assets" / "logo.svg").resolve(),
             )
-            self.assertTrue((plugin_dir / "skills" / "gpt-peer" / "SKILL.md").is_file())
+            self.assertTrue((plugin_dir / "skills" / "local-private" / "SKILL.md").is_file())
             self.assertEqual((agents_dir / "external-skill").resolve(), third_party_src.resolve())
 
             meta = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
@@ -299,7 +299,7 @@ class SyncPluginTests(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertFalse(os.path.lexists(plugin_dir / "skills" / "obsolete"))
             self.assertFalse(os.path.lexists(agents_dir / "obsolete"))
-            self.assertTrue((plugin_dir / "skills" / "gpt-peer" / "SKILL.md").is_file())
+            self.assertTrue((plugin_dir / "skills" / "local-private" / "SKILL.md").is_file())
             self.assertEqual((agents_dir / "external-skill").resolve(), third_party_src.resolve())
 
 

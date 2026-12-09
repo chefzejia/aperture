@@ -49,7 +49,7 @@ AGY 的 **Settings → Models & Usage → Orchestrator Settings** 现已支持�
 ```markdown
 # Aperture 全局宪法与 AGY 协作偏好
 
-> 每次对话默认生效；用户当次显式指定模型或编排方式时以用户为准。建仓治理调 `project-governance`，方案互搏/排错破盲/体检/审计调 `arch-review`（本机异源 CLI 走 `gpt-peer`）。
+> 每次对话默认生效；用户当次显式指定模型或编排方式时以用户为准。建仓治理调 `project-governance`，方案互搏/排错破盲/体检/审计调 `arch-review`。
 
 1. **动手前对齐与原语守恒**：超 5 步改动先过三问——核心语义/边界无歧义（有歧义严禁脑补开写，先给 2–3 带取舍选项对齐）、优先组合既有核心原语（3~5 个，上限 7 个）、禁为纯函数可算派生值另存同步副本；100–200 行纯算法零依赖直写，外部标准语法/密码学用成熟解析器。
 2. **根设计错位即熔断**：若需求被迫跨 ≥3 模块散落特例、叠兼容代理壳/同名包装或令单模块黑盒膨胀，立即停码停堆测试，向人报告根因并给「最小止血 vs 重塑核心原语（含待删旧代码与旧测试）」选项由人拍板。
@@ -60,8 +60,7 @@ AGY 的 **Settings → Models & Usage → Orchestrator Settings** 现已支持�
    - **`invoke_subagent`（隔离与轻并行）**：`research`（只读探索）与 `browser`（独立 GUI `Tester`）用 `Model: "flash"`；终端 `Tester` 或 1–2 个正交并行写用 `Workspace: "share"`（同工作树写并发上限 `1`），重推理指定 `Model: "pro"`；
    - **`/swarm` / `/teamwork`（仅用户显式触发）**：成员名带前缀且全局唯一，先确认 Squash 入 `main` 再 `swarm(action="kill")` 回收；
    - **反假死看门狗**：派生编码/验收子代理挂 `schedule(DurationSeconds=600~900, TimerCondition="any")`，后台长任务挂 `schedule(DurationSeconds=300~600, TimerCondition="<taskId或any>")`，唤醒先看状态与实时心跳（推进中则续期，僵死才 `kill`）；本地测试配显式硬超时禁嵌套抢构建锁。
-6. **异源第二大脑（`gpt-peer`）**：在 0→1 `debate`、连修两次失败 `debug`、契约 `adversarial-tests`、`first-principles` 体检、`diff`/`plan` 审计与显式 `--worktree-write` 攻坚按需调用本机 Codex CLI（沿用本机配置，默认 `xhigh`）；日常 GUI 验收留在原生 `browser` subagent。
-7. **人机极简 Issue 开关**：`[直接修]`/`fix` 直接修验交付；`[先讨论]`/`discuss` 严禁写代码，先查代码给 2–3 选项对齐；`[先记着]` 入待办池；口语 Issue 先用 3 行规整。
+6. **人机极简 Issue 开关**：`[直接修]`/`fix` 直接修验交付；`[先讨论]`/`discuss` 严禁写代码，先查代码给 2–3 选项对齐；`[先记着]` 入待办池；口语 Issue 先用 3 行规整。
 ```
 
 > **为什么需要第 5 条看门狗**：AGY 的后台 `run_command` 默认没有硬超时，且消息机制要求 Agent 结束回合等待自动唤醒。一旦子代理跑的测试脚本发生自死锁或浏览器句柄挂死，就会出现“子代理无限等后台任务、主控无限等子代理”的双层静默假死；用 AGY 原生 `schedule(..., TimerCondition=...)` 挂条件取消闹钟，正常完工零开销，卡死时能自动破冰，仍在健康推进时看心跳续期即可。
@@ -73,7 +72,7 @@ AGY 的 **Settings → Models & Usage → Orchestrator Settings** 现已支持�
 ## 四、第 3 步：对接异源第二大脑与双向互审（可选）
 
 - **纯 AGY 内部方案**：使用显式 `/swarm` 且账号内异源模型配额充裕时，可为只读顾问/审计成员指定异源旗舰模型；
-- **接入外部异源 CLI（如本机 Codex CLI / Claude Code，推荐——走独立额度）**：在 `~/.gemini/config/plugins/aperture/skills/` 下新增本机私有 Skill（如 `gpt-peer`），按 [跨模型异源协作与交叉审计参考实现](../../skills/arch-review/references/cross-model-audit.md) 封装：
+- **接入外部异源 CLI（如本机 Codex CLI / Claude Code，推荐——走独立额度）**：直接按 [跨模型异源协作与交叉审计参考实现](../../skills/arch-review/references/cross-model-audit.md) 调用本机 Codex CLI / Claude Code，或在 `~/.gemini/config/plugins/aperture/skills/` 下放置仅本机生效的私有封装（`sync_plugin.py` 会自动保留非 Aperture 自建目录）：
   - 支持全周期多模式：`debate`（0→1 方案互搏）、`debug`（疑难排错破盲）、`adversarial-tests`（对抗边界测试矩阵）、`first-principles`（第一性全局架构体检）、`plan`（方案红队）、`diff`（合并前 0 噪音实证审计），以及显式 `--worktree-write` 才开启的 `implement`（隔离 Git Worktree 专项攻坚 + 主控双向反审）；
   - 默认强制只读沙盒 + 一次性无痕会话 + 非交互模式 + 隔离临时输出文件（要求完整 `turn.completed` 才发布，杜绝复用旧报告）；
   - 启用 JSONL 事件流实时心跳 + **分态空闲超时**（思考态按 `--effort` 自适应、本地命令 `120s`、收尾态 `30s`）+ **活锁熔断与 Fail-Fast** + 捕获 `SIGTERM` 的整组 `SIGTERM → SIGKILL` 清理，替代单一机械总超时；
