@@ -42,12 +42,14 @@ description: >
 - **`[ANTI-PATTERN]`**：违反项目明文红线（`fnBase = fn` 套娃、`?.`/`??` 掩盖契约、`sleep` 等就绪等）。
 - **`[CONTRACT]`**：实现违背 `AGENTS.md` / `ARCHITECTURE.md` / `PRODUCT.md` 具体条目或文档漂移。
 
-## 三、逆熵清理（`gc`）与隔离双向互审
+## 三、逆熵清理（`gc`）、模型换代消融与隔离互审
 
 - **逆熵 GC 硬门槛**：清理必须物理删除旧路径、废弃开关与绑定旧抽象的旧测试，达成 **`net LOC < 0`**；严禁叠兼容代理壳、严禁靠压行或删空行作弊。
+- **模型换代 Unhobbling 与零样本灰度试删（Canary Deletion）**：主力模型升级或审计 Agent Harness / Prompt / 协作规则时，静态清扫 5 类高税旧拐杖（逐工具 Reviewer、强制子代理委派、重复核查仪式、`MUST`/`IMPORTANT` 语气词堆砌、过小死板预算倒计时及重叠单用途窄工具）；无需维护静态评测集——挑出怀疑过时的旧规则先试删，直接用随后 3~5 天真实新任务灰度裸跑，未复发旧病即永久移除。
 - **可选隔离写双向互审**：对极硬核纯逻辑模块，仅在显式授权后允许异源模型在独立隔离 Git Worktree 中实现并自测，完成后由主控（主力模型）反向逐行审查、复跑全仓门禁并按最小语义单元 Squash 线性合入 `main`。
 
-## 四、主控闭环与工具物理边界（绝不盲从）
+## 四、主控闭环、停机刹车片与工具物理边界（绝不盲从）
 
-1. **逐条核实再动手**：`debate` / `first-principles` 提炼实质分歧交人拍板；`debug` / `adversarial-tests` 先跑最小鉴别实验再落地为破壁单测；`diff` / `plan` 逐条核对 `文件:行号` 区分真问题与误报，只修复实证项并更新 `docs/LESSONS.md` `reviewed-through` 水位线（如有）。
-2. **外部 CLI 活性与物理边界**：采用外部无头 CLI（如 Codex/Claude/Gemini）时的实时心跳、分态空闲超时、活锁熔断与 `SIGTERM → SIGKILL` 清理范式见 [references/cross-model-audit.md](references/cross-model-audit.md)。**日常 GUI / Web 视觉验收留在原生浏览器宿主完成，不下放给无头 CLI。**
+1. **纸面互审 2 轮硬刹车（防无限震荡）**：架构只存在帕累托前沿而非唯一完美解。纸面方案互审硬上限 **2 轮（初稿第一性拆骨 + 物理边界复核 → 冻结开工）**；复核仅拦截 4 类阻断硬伤（① 隐含循环依赖/不可编译、② 双份真相源/数据损坏/安全逃逸、③ 被迫跨 $\ge 3$ 模块散特例或叠兼容壳、④ 违背现实代码/OS 物理限制），无此 4 类一律输出 `READY_TO_BUILD`，将剩余权衡交回编译器与真实运行裁决。
+2. **逐条核实再动手**：`debate` / `first-principles` 提炼实质分歧交人拍板；`debug` / `adversarial-tests` 先跑最小鉴别实验再落地为破壁单测；`diff` / `plan` 逐条核对 `文件:行号` 区分真问题与误报，只修复实证项并更新 `docs/LESSONS.md` `reviewed-through` 水位线（如有）。
+3. **外部 CLI 活性与物理边界**：采用外部无头 CLI（如 Codex/Claude/Gemini）时的实时心跳、分态空闲超时、活锁熔断与 `SIGTERM → SIGKILL` 清理范式见 [references/cross-model-audit.md](references/cross-model-audit.md)。**日常 GUI / Web 视觉验收留在原生浏览器宿主完成，不下放给无头 CLI。**

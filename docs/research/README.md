@@ -4,6 +4,7 @@
 
 | 文档 | 事实核查 | 内容 | 状态 |
 | --- | --- | --- | --- |
+| [agent-harness-efficiency-and-unhobbling.md](agent-harness-efficiency-and-unhobbling.md) | 2026-12-10 | Anthropic *Unhobbling agent harnesses*（6 类高税旧脚手架消融数据）与 MiniMax *MiniMax Code* 53 页报告（同 M4 跨 8 款 Harness × 230 任务省 57.1% Token、三层效率模型、窗口冻结、Tool Search、PTC 与回捞式无损软压缩）对读及自研 Agent 微内核标尺 | 核心机制已并入 [`constitution.md`](../../rules/constitution.md) 与 [`arch-review`](../../skills/arch-review/SKILL.md)，本文保留完整数据快照 |
 | [ai-native-iteration-and-rsi.md](ai-native-iteration-and-rsi.md) | 2026-12-08 | 18 项 AI-Native 反馈闭环、隐私洞察（Clio）、评测飞轮（Hamel / Anthropic）、自主 PR 工厂（Minions / Inspect / Seer / Honk / StrongDM / `gh-aw`）与受控 RSI（Harness / Compound / `autoresearch` / Birdbrain）深度调研及跨领域反证 | 结论已并入 `docs/core/` 与 [feedback-and-rsi.md](../playbooks/feedback-and-rsi.md)，本文保留快照 |
 | [antigravity-setup.md](antigravity-setup.md) | 2026-12-09 | Antigravity（AGY）通过 `scripts/sync_plugin.py` 无硬编码挂载全局插件、原生 Orchestrator 双模型、`invoke_subagent` / `/swarm` 边界、精简常驻 `rules/AGENTS.md`（对齐 `rules/constitution.md`）与 `arch-review` 异源协作指南 | 现行宿主落地指南 |
 | [dsh-native-agent-team-workflow.md](dsh-native-agent-team-workflow.md) | 2026-11-06 | 双环协作 + Git 钩子唤醒方案与 dsh-superagent-prototype、magpie 三 loop 的对比；常驻会话提示缓存命中率 97.75%~98.62% 的实测 | 协议已沉淀至 [dual-loop-git-bus.md](../playbooks/dual-loop-git-bus.md)，本文保留对比与实测数据 |
