@@ -21,5 +21,5 @@
 ```bash
 python3 scripts/verify.py
 python3 -m unittest discover -s tests -v
-python3 scripts/sync_plugin.py --check --agents-dir "$HOME/.agents/skills"
+python3 scripts/sync_plugin.py --all-hosts --check
 ```

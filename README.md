@@ -9,14 +9,14 @@
 
 当编码算力趋于充裕，真正稀缺的是人的单线程注意力与确定性边界。Aperture 以 **1 份常驻宪法 + 1 篇底层公理 + 4 个自封闭正交 Skill**，管住 Agent 开发中的代码膨胀、回音室自嗨与防御性加码（完整路由见 [AGENTS.md](AGENTS.md)）。
 
-## 挂载至宿主（Antigravity）
+## 一键挂载至全宿主（Antigravity / Gemini CLI / Claude Code / Codex）
 
 ```bash
-# 同步 4 个 Skill 软链、logo、plugin.json，并拼接生成 ~/.gemini/config/plugins/aperture/rules/AGENTS.md
-python3 scripts/sync_plugin.py --agents-dir "$HOME/.agents/skills"
+# 同步 4 个 Skill 软链与常驻宪法至 Antigravity 插件、Gemini CLI、Claude Code、Codex 与 ~/.agents（保留既有 @RTK.md 等用户内容）
+python3 scripts/sync_plugin.py --all-hosts
 
-# 校验插件同步状态与仓库基础约束（零第三方依赖）
-python3 scripts/sync_plugin.py --check --agents-dir "$HOME/.agents/skills"
+# 校验全宿主同步状态与仓库基础约束（零第三方依赖）
+python3 scripts/sync_plugin.py --all-hosts --check
 python3 scripts/verify.py && python3 -m unittest discover -s tests
 ```
 

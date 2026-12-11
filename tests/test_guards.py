@@ -64,36 +64,47 @@ class GuardAndSyncTests(unittest.TestCase):
             _, _, _, errs2 = verify.verify_repo(repo)
             self.assertTrue(any("symlinks are forbidden" in e for e in errs2), errs2)
 
-    def test_sync_plugin_dry_run_drift_and_third_party_protection(self) -> None:
+    def test_sync_plugin_dry_run_drift_multi_host_and_third_party_protection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            repo, plugin_dir, agents_dir = base / "repo", base / "plugin", base / "agents"
+            repo, plugin_dir, home = base / "repo", base / "plugin", base / "home"
             repo.mkdir()
             _seed_repo(repo)
+            s_dirs, r_files = sync_plugin.host_targets(home)
+            (home / ".claude").mkdir(parents=True)
+            (home / ".claude" / "CLAUDE.md").write_text("@RTK.md\n", encoding="utf-8")
 
-            actions, errs = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir, dry_run=True)
+            actions, errs = sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files, dry_run=True)
             self.assertEqual(errs, [])
             self.assertTrue(actions and not plugin_dir.exists())
 
             (plugin_dir / "plugin.json").parent.mkdir(parents=True)
             (plugin_dir / "plugin.json").write_text(json.dumps({"version": "0.1.0", "keep": True}), encoding="utf-8")
-            actions, errs = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir)
+            actions, errs = sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files)
             self.assertEqual(errs, [])
             self.assertIn("Host: AGY", (plugin_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8"))
+            claude_md = (home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertTrue(claude_md.startswith("@RTK.md\n") and "Minimal boundaries." in claude_md)
+            self.assertIn("Minimal boundaries.", (home / ".gemini" / "GEMINI.md").read_text(encoding="utf-8"))
+            self.assertIn("Minimal boundaries.", (home / ".codex" / "AGENTS.md").read_text(encoding="utf-8"))
+            for sd in s_dirs:
+                self.assertEqual((sd / "demo").resolve(), (repo / "skills" / "demo").resolve())
             self.assertTrue(json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))["keep"])
-            self.assertEqual(sync_plugin.sync_plugin(repo, plugin_dir, agents_dir, check=True), ([], []))
+            self.assertEqual(sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files, check=True), ([], []))
 
-            # Rule drift detected by --check
+            # Rule drift detected across all host rule files by --check
             (repo / "rules" / "constitution.md").write_text("# Constitution\n\n1. Changed.\n", encoding="utf-8")
-            drifts, errs = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir, check=True)
-            self.assertTrue(drifts and not errs)
+            drifts, errs = sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files, check=True)
+            self.assertEqual(len(drifts), 4)
+            self.assertEqual(errs, [])
 
             # Same-name external third-party symlink is never overwritten
             ext = base / "third_party_demo"
             ext.mkdir()
+            agents_dir = home / ".agents" / "skills"
             (agents_dir / "demo").unlink()
             (agents_dir / "demo").symlink_to(ext)
-            _, errs = sync_plugin.sync_plugin(repo, plugin_dir, agents_dir)
+            _, errs = sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files)
             self.assertTrue(any("external path" in e for e in errs), errs)
             self.assertEqual((agents_dir / "demo").resolve(), ext.resolve())
 

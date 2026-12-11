@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync current Aperture skills, host rules, logo, and plugin.json into host directories."""
+"""Sync Aperture skills and constitution into Antigravity, Gemini CLI, Claude Code, and Codex."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from pathlib import Path
 DEFAULT_REPO = Path(__file__).resolve().parent.parent
 DEFAULT_PLUGIN_DIR = Path.home() / ".gemini" / "config" / "plugins" / "aperture"
 SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
+BLOCK_START, BLOCK_END = "<!-- aperture:start -->", "<!-- aperture:end -->"
 
 
 def read_version(repo: Path) -> str:
@@ -58,9 +59,7 @@ def _atomic_write(path: Path, text: str) -> None:
         raise
 
 
-def _sync_link(
-    dst: Path, src: Path, repo_root: Path, label: str, *, dry_run: bool, check: bool, actions: list[str], errors: list[str]
-) -> None:
+def _sync_link(dst: Path, src: Path, repo_root: Path, label: str, *, dry_run: bool, check: bool, actions: list[str], errors: list[str]) -> None:
     if dst.is_symlink():
         raw = Path(os.readlink(dst))
         cur = (raw if raw.is_absolute() else dst.parent / raw).resolve(strict=False)
@@ -81,14 +80,36 @@ def _sync_link(
         os.replace(tmp, dst)
 
 
+def _sync_managed_block(dst: Path, constitution_text: str, *, dry_run: bool, check: bool, actions: list[str], errors: list[str]) -> None:
+    if dst.is_symlink() or (os.path.lexists(dst) and not dst.is_file()):
+        errors.append(f"conflict: {dst} is not a regular file")
+        return
+    block = f"{BLOCK_START}\n{constitution_text}\n{BLOCK_END}"
+    cur = dst.read_text(encoding="utf-8") if dst.is_file() else ""
+    if BLOCK_START in cur and BLOCK_END in cur and cur.index(BLOCK_START) < cur.index(BLOCK_END):
+        expected = cur[: cur.index(BLOCK_START)] + block + cur[cur.index(BLOCK_END) + len(BLOCK_END) :]
+    else:
+        expected = f"{cur.rstrip()}\n\n{block}\n" if cur.strip() else f"{block}\n"
+    if cur != expected:
+        actions.append(f"drift: {dst}" if check else f"write {dst}")
+        if not dry_run and not check and not errors:
+            _atomic_write(dst, expected)
+
+
+def host_targets(home: Path) -> tuple[list[Path], list[Path]]:
+    return (
+        [home / ".agents" / "skills", home / ".claude" / "skills", home / ".codex" / "skills", home / ".gemini" / "skills"],
+        [home / ".claude" / "CLAUDE.md", home / ".codex" / "AGENTS.md", home / ".gemini" / "GEMINI.md"],
+    )
+
+
 def sync_plugin(
-    repo: Path, plugin_dir: Path, agents_dir: Path | None = None, *, host: str = "antigravity", dry_run: bool = False, check: bool = False
+    repo: Path, plugin_dir: Path, agents_dir: Path | list[Path] | None = None, *, rule_files: list[Path] | None = None, host: str = "antigravity", dry_run: bool = False, check: bool = False
 ) -> tuple[list[str], list[str]]:
-    actions, errors = [], []
-    repo = repo.resolve()
+    actions, errors, repo = [], [], repo.resolve()
     try:
-        version = read_version(repo)
-        skills = discover_skills(repo)
+        version, skills = read_version(repo), discover_skills(repo)
+        const_text = (repo / "rules" / "constitution.md").read_text(encoding="utf-8").strip()
         rules_text = render_host_rules(repo, host=host)
     except (OSError, ValueError) as exc:
         return actions, [str(exc)]
@@ -110,11 +131,12 @@ def sync_plugin(
         except (json.JSONDecodeError, ValueError) as exc:
             return actions, [f"invalid {pjson}: {exc}"]
 
+    extra_dirs = [agents_dir] if isinstance(agents_dir, Path) else list(agents_dir or [])
     for s in skills:
         src = (repo / "skills" / s).resolve()
         _sync_link(plugin_dir / "skills" / s, src, repo, f"plugin/skills/{s}", dry_run=dry_run, check=check, actions=actions, errors=errors)
-        if agents_dir is not None:
-            _sync_link(agents_dir / s, src, repo, f"agents/{s}", dry_run=dry_run, check=check, actions=actions, errors=errors)
+        for ed in extra_dirs:
+            _sync_link(ed / s, src, repo, f"{ed}/{s}", dry_run=dry_run, check=check, actions=actions, errors=errors)
     _sync_link(plugin_dir / "assets" / "logo.svg", logo_src, repo, "plugin/assets/logo.svg", dry_run=dry_run, check=check, actions=actions, errors=errors)
 
     rule_dst = plugin_dir / "rules" / "AGENTS.md"
@@ -125,6 +147,8 @@ def sync_plugin(
         if not dry_run and not check and not errors:
             _atomic_write(rule_dst, rules_text)
 
+    for rf in rule_files or []:
+        _sync_managed_block(rf, const_text, dry_run=dry_run, check=check, actions=actions, errors=errors)
     if need_pjson:
         pdata["version"] = version
         actions.append(f"drift: {pjson}" if check else f"write plugin.json (v{version})")
@@ -137,12 +161,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repo", type=Path, default=DEFAULT_REPO)
     ap.add_argument("--plugin-dir", type=Path, default=DEFAULT_PLUGIN_DIR)
-    ap.add_argument("--agents-dir", type=Path, default=None)
+    ap.add_argument("--agents-dir", type=Path, action="append", default=[])
+    ap.add_argument("--all-hosts", action="store_true", help="Sync Antigravity, Gemini CLI, Claude Code, Codex, and ~/.agents")
     ap.add_argument("--host", default="antigravity")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args(argv)
-    actions, errors = sync_plugin(args.repo, args.plugin_dir, args.agents_dir, host=args.host, dry_run=args.dry_run, check=args.check)
+    s_dirs, r_files = host_targets(Path.home()) if args.all_hosts else ([], [])
+    actions, errors = sync_plugin(args.repo, args.plugin_dir, list(dict.fromkeys([*args.agents_dir, *s_dirs])), rule_files=r_files, host=args.host, dry_run=args.dry_run, check=args.check)
     for msg in (errors if errors else actions):
         print(f"ERROR: {msg}" if errors else (msg if args.check else f"{'[DRY-RUN] ' if args.dry_run else ''}{msg}"), file=sys.stderr if (errors or args.check) else sys.stdout)
     if errors or (args.check and actions):
