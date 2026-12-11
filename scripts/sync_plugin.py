@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Synchronize Aperture skills, logo, and plugin metadata into host plugin directories.
-
-Usage:
-  python3 scripts/sync_plugin.py [--dry-run] [--check] [--agents-dir ~/.agents/skills]
-"""
+"""Sync current Aperture skills, host rules, logo, and plugin.json into host directories."""
 
 from __future__ import annotations
 
@@ -17,344 +13,142 @@ from pathlib import Path
 
 DEFAULT_REPO = Path(__file__).resolve().parent.parent
 DEFAULT_PLUGIN_DIR = Path.home() / ".gemini" / "config" / "plugins" / "aperture"
-SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
+
+
+def read_version(repo: Path) -> str:
+    ver = (repo / "VERSION").read_text(encoding="utf-8").strip()
+    if not SEMVER_RE.match(ver):
+        raise ValueError(f"invalid version {ver!r} (expected ASCII X.Y.Z)")
+    return ver
 
 
 def discover_skills(repo: Path) -> list[str]:
     skills_dir = repo / "skills"
-    if not skills_dir.is_dir():
-        return []
-    return sorted(
-        d.name
-        for d in skills_dir.iterdir()
-        if d.is_dir() and not d.name.startswith(".") and (d / "SKILL.md").is_file()
-    )
+    if not skills_dir.is_dir() or skills_dir.is_symlink():
+        raise ValueError(f"missing skills directory at {skills_dir}")
+    out: list[str] = []
+    for d in sorted(skills_dir.iterdir(), key=lambda p: p.name):
+        if d.name.startswith(".") or not d.is_dir():
+            continue
+        if d.is_symlink() or any(p.is_symlink() for p in d.rglob("*")):
+            raise ValueError(f"forbidden symlink inside skill package: {d}")
+        if (d / "SKILL.md").is_file():
+            out.append(d.name)
+    return out
 
 
-def read_version(repo: Path) -> str:
-    version_file = repo / "VERSION"
-    if not version_file.is_file():
-        raise ValueError(f"missing VERSION file at {version_file}")
-    ver = version_file.read_text(encoding="utf-8").strip()
-    if not SEMVER_RE.match(ver):
-        raise ValueError(f"invalid SemVer in {version_file}: {ver!r}")
-    return ver
+def render_host_rules(repo: Path, host: str = "antigravity") -> str:
+    c_text = (repo / "rules" / "constitution.md").read_text(encoding="utf-8").strip()
+    h_text = (repo / "rules" / "hosts" / f"{host}.md").read_text(encoding="utf-8").strip()
+    if not c_text or not h_text:
+        raise ValueError("empty constitution or host adapter")
+    return f"{c_text}\n\n{h_text}\n"
 
 
-def _atomic_write_text(path: Path, text: str) -> None:
+def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
-    tmp_path = Path(tmp_name)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_path, path)
+        os.replace(tmp, path)
     except Exception:
-        tmp_path.unlink(missing_ok=True)
+        Path(tmp).unlink(missing_ok=True)
         raise
 
 
-def _atomic_symlink(src_resolved: Path, dst: Path) -> None:
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp_link = dst.parent / f".{dst.name}.tmp.{os.getpid()}"
-    tmp_link.unlink(missing_ok=True)
-    try:
-        os.symlink(str(src_resolved), str(tmp_link))
-        os.replace(tmp_link, dst)
-    except Exception:
-        tmp_link.unlink(missing_ok=True)
-        raise
-
-
-def _resolve_raw_link(entry: Path) -> Path:
-    raw = Path(os.readlink(entry))
-    if not raw.is_absolute():
-        raw = entry.parent / raw
-    return raw.resolve(strict=False)
-
-
-def _sync_symlink(
-    dst: Path,
-    src_resolved: Path,
-    label: str,
-    *,
-    dry_run: bool,
-    check: bool,
-    actions: list[str],
-    errors: list[str],
+def _sync_link(
+    dst: Path, src: Path, repo_root: Path, label: str, *, dry_run: bool, check: bool, actions: list[str], errors: list[str]
 ) -> None:
     if dst.is_symlink():
-        cur_resolved = _resolve_raw_link(dst)
-        if dst.exists() and cur_resolved == src_resolved:
+        raw = Path(os.readlink(dst))
+        cur = (raw if raw.is_absolute() else dst.parent / raw).resolve(strict=False)
+        if dst.exists() and cur == src:
             return
-        msg = (
-            f"drift: {label} points to {cur_resolved}, expected {src_resolved}"
-            if check
-            else f"update symlink {label} -> {src_resolved}"
-        )
-        actions.append(msg)
-        if not dry_run and not check:
-            _atomic_symlink(src_resolved, dst)
-        return
-
-    if os.path.lexists(dst):
-        errors.append(f"conflict: {dst} exists and is not a symlink; refusing to overwrite")
-        return
-
-    msg = (
-        f"drift: missing symlink {label} -> {src_resolved}"
-        if check
-        else f"link {label} -> {src_resolved}"
-    )
-    actions.append(msg)
-    if not dry_run and not check:
-        _atomic_symlink(src_resolved, dst)
-
-
-def _prune_stale_symlinks(
-    target_dir: Path,
-    valid_names: set[str],
-    repo_skills_root: Path,
-    dir_label: str,
-    *,
-    dry_run: bool,
-    check: bool,
-    actions: list[str],
-) -> None:
-    if not target_dir.is_dir():
-        return
-    for entry in sorted(target_dir.iterdir(), key=lambda p: p.name):
-        if not entry.is_symlink():
-            continue
-        resolved_target = _resolve_raw_link(entry)
-        if not resolved_target.is_relative_to(repo_skills_root):
-            continue
-        if entry.name in valid_names and resolved_target.exists():
-            continue
-        msg = (
-            f"drift: stale symlink {dir_label}/{entry.name} -> {resolved_target}"
-            if check
-            else f"prune stale symlink {dir_label}/{entry.name}"
-        )
-        actions.append(msg)
-        if not dry_run and not check:
-            entry.unlink()
-
-
-def _default_plugin_metadata(version: str) -> dict:
-    return {
-        "name": "aperture",
-        "displayName": "Aperture",
-        "version": version,
-        "logo": "assets/logo.svg",
-        "description": (
-            "Unix-minimal AI-Native constitution & 4 orthogonal skills: "
-            "project-governance, arch-review (cross-model critique & GC), "
-            "knowledge-base, and web-research-with-assets."
-        ),
-        "repository": "https://github.com/chefzejia/aperture",
-        "suggestedPrompts": [
-            "按 project-governance 梳理并初始化本仓库的极简 AGENTS.md 与核心原语契约",
-            "按 arch-review 做一次第一性原理架构体检、方案互搏、实证审计或 net LOC < 0 逆熵清理",
-            "按 knowledge-base 整理当前资料进共享 Markdown 知识库",
-        ],
-    }
-
-
-def _sync_plugin_json(
-    plugin_json: Path,
-    version: str,
-    *,
-    dry_run: bool,
-    check: bool,
-    actions: list[str],
-    errors: list[str],
-) -> None:
-    if plugin_json.is_symlink() or (os.path.lexists(plugin_json) and not plugin_json.is_file()):
-        errors.append(f"conflict: {plugin_json} is not a regular file")
-        return
-
-    if plugin_json.is_file():
-        try:
-            data = json.loads(plugin_json.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            errors.append(f"invalid plugin.json at {plugin_json}: {exc}")
+        if not cur.is_relative_to(repo_root):
+            errors.append(f"conflict: {dst} points to external path {cur}; refusing to overwrite")
             return
-        if not isinstance(data, dict):
-            errors.append(f"invalid plugin.json at {plugin_json}: expected JSON object")
-            return
-        cur_ver = data.get("version")
-        if cur_ver == version:
-            return
-        msg = (
-            f"drift: plugin.json version is {cur_ver!r}, expected {version!r}"
-            if check
-            else f"update plugin.json version {cur_ver!r} -> {version!r}"
-        )
-        actions.append(msg)
-        if not dry_run and not check:
-            data["version"] = version
-            _atomic_write_text(plugin_json, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    elif os.path.lexists(dst):
+        errors.append(f"conflict: {dst} exists and is not a symlink")
         return
-
-    msg = (
-        f"drift: missing {plugin_json} (expected version {version!r})"
-        if check
-        else f"create plugin.json (version {version})"
-    )
-    actions.append(msg)
-    if not dry_run and not check:
-        _atomic_write_text(
-            plugin_json,
-            json.dumps(_default_plugin_metadata(version), ensure_ascii=False, indent=2) + "\n",
-        )
+    actions.append(f"drift: {label}" if check else f"link {label} -> {src}")
+    if not dry_run and not check and not errors:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dst.parent / f".{dst.name}.tmp.{os.getpid()}"
+        tmp.unlink(missing_ok=True)
+        os.symlink(str(src), str(tmp))
+        os.replace(tmp, dst)
 
 
 def sync_plugin(
-    repo: Path,
-    plugin_dir: Path,
-    agents_dir: Path | None = None,
-    *,
-    dry_run: bool = False,
-    check: bool = False,
+    repo: Path, plugin_dir: Path, agents_dir: Path | None = None, *, host: str = "antigravity", dry_run: bool = False, check: bool = False
 ) -> tuple[list[str], list[str]]:
-    """Sync skills, logo, and plugin.json from repo into plugin_dir (and optional agents_dir).
-
-    Returns (actions, errors). Under dry_run=True or check=True, zero filesystem writes occur.
-    """
-    actions: list[str] = []
-    errors: list[str] = []
-
+    actions, errors = [], []
     repo = repo.resolve()
     try:
         version = read_version(repo)
-    except ValueError as exc:
-        errors.append(str(exc))
-        return actions, errors
-
-    skills = discover_skills(repo)
-    if not skills:
-        errors.append(f"no skills discovered under {repo / 'skills'}")
-        return actions, errors
-
+        skills = discover_skills(repo)
+        rules_text = render_host_rules(repo, host=host)
+    except (OSError, ValueError) as exc:
+        return actions, [str(exc)]
     logo_src = (repo / "assets" / "logo.svg").resolve()
-    if not logo_src.is_file():
-        errors.append(f"missing logo asset at {logo_src}")
-        return actions, errors
+    if not skills or not logo_src.is_file():
+        return actions, ["missing skills or assets/logo.svg"]
 
-    repo_skills_root = (repo / "skills").resolve()
-    plugin_skills_dir = plugin_dir / "skills"
-    valid_names = set(skills)
+    pjson = plugin_dir / "plugin.json"
+    pdata: dict = {"name": "aperture", "displayName": "Aperture", "version": version, "logo": "assets/logo.svg"}
+    need_pjson = not pjson.is_file()
+    if pjson.is_symlink() or (os.path.lexists(pjson) and not pjson.is_file()):
+        return actions, [f"conflict: {pjson} is not a regular file"]
+    if pjson.is_file():
+        try:
+            loaded = json.loads(pjson.read_text(encoding="utf-8"))
+            if not isinstance(loaded, dict):
+                raise ValueError("expected JSON object")
+            pdata, need_pjson = loaded, loaded.get("version") != version
+        except (json.JSONDecodeError, ValueError) as exc:
+            return actions, [f"invalid {pjson}: {exc}"]
 
-    for skill in skills:
-        src = (repo_skills_root / skill).resolve()
-        _sync_symlink(
-            plugin_skills_dir / skill,
-            src,
-            f"plugin/skills/{skill}",
-            dry_run=dry_run,
-            check=check,
-            actions=actions,
-            errors=errors,
-        )
+    for s in skills:
+        src = (repo / "skills" / s).resolve()
+        _sync_link(plugin_dir / "skills" / s, src, repo, f"plugin/skills/{s}", dry_run=dry_run, check=check, actions=actions, errors=errors)
+        if agents_dir is not None:
+            _sync_link(agents_dir / s, src, repo, f"agents/{s}", dry_run=dry_run, check=check, actions=actions, errors=errors)
+    _sync_link(plugin_dir / "assets" / "logo.svg", logo_src, repo, "plugin/assets/logo.svg", dry_run=dry_run, check=check, actions=actions, errors=errors)
 
-    _prune_stale_symlinks(
-        plugin_skills_dir,
-        valid_names,
-        repo_skills_root,
-        "plugin/skills",
-        dry_run=dry_run,
-        check=check,
-        actions=actions,
-    )
+    rule_dst = plugin_dir / "rules" / "AGENTS.md"
+    if rule_dst.is_symlink() or (os.path.lexists(rule_dst) and not rule_dst.is_file()):
+        errors.append(f"conflict: {rule_dst} is not a regular file")
+    elif not rule_dst.is_file() or rule_dst.read_text(encoding="utf-8") != rules_text:
+        actions.append(f"drift: {rule_dst}" if check else "write plugin/rules/AGENTS.md")
+        if not dry_run and not check and not errors:
+            _atomic_write(rule_dst, rules_text)
 
-    _sync_symlink(
-        plugin_dir / "assets" / "logo.svg",
-        logo_src,
-        "plugin/assets/logo.svg",
-        dry_run=dry_run,
-        check=check,
-        actions=actions,
-        errors=errors,
-    )
-
-    _sync_plugin_json(
-        plugin_dir / "plugin.json",
-        version,
-        dry_run=dry_run,
-        check=check,
-        actions=actions,
-        errors=errors,
-    )
-
-    if agents_dir is not None:
-        for skill in skills:
-            src = (repo_skills_root / skill).resolve()
-            _sync_symlink(
-                agents_dir / skill,
-                src,
-                f"agents/{skill}",
-                dry_run=dry_run,
-                check=check,
-                actions=actions,
-                errors=errors,
-            )
-        _prune_stale_symlinks(
-            agents_dir,
-            valid_names,
-            repo_skills_root,
-            "agents",
-            dry_run=dry_run,
-            check=check,
-            actions=actions,
-        )
-
+    if need_pjson:
+        pdata["version"] = version
+        actions.append(f"drift: {pjson}" if check else f"write plugin.json (v{version})")
+        if not dry_run and not check and not errors:
+            _atomic_write(pjson, json.dumps(pdata, ensure_ascii=False, indent=2) + "\n")
     return actions, errors
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--repo", type=Path, default=DEFAULT_REPO, help="Aperture repository root")
-    parser.add_argument("--plugin-dir", type=Path, default=DEFAULT_PLUGIN_DIR, help="Target plugin directory")
-    parser.add_argument(
-        "--agents-dir",
-        type=Path,
-        default=None,
-        help="Optional extra skills directory to symlink (e.g. ~/.agents/skills)",
-    )
-    parser.add_argument("--dry-run", action="store_true", help="Print planned changes without writing")
-    parser.add_argument("--check", action="store_true", help="Verify sync state without writing; exit 1 on drift")
-    args = parser.parse_args(argv)
-
-    actions, errors = sync_plugin(
-        args.repo,
-        args.plugin_dir,
-        args.agents_dir,
-        dry_run=args.dry_run,
-        check=args.check,
-    )
-
-    if errors:
-        for err in errors:
-            print(f"ERROR: {err}", file=sys.stderr)
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--repo", type=Path, default=DEFAULT_REPO)
+    ap.add_argument("--plugin-dir", type=Path, default=DEFAULT_PLUGIN_DIR)
+    ap.add_argument("--agents-dir", type=Path, default=None)
+    ap.add_argument("--host", default="antigravity")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args(argv)
+    actions, errors = sync_plugin(args.repo, args.plugin_dir, args.agents_dir, host=args.host, dry_run=args.dry_run, check=args.check)
+    for msg in (errors if errors else actions):
+        print(f"ERROR: {msg}" if errors else (msg if args.check else f"{'[DRY-RUN] ' if args.dry_run else ''}{msg}"), file=sys.stderr if (errors or args.check) else sys.stdout)
+    if errors or (args.check and actions):
         return 1
-
-    if args.check:
-        if actions:
-            for item in actions:
-                print(item, file=sys.stderr)
-            return 1
-        print(f"OK: plugin synced at {args.plugin_dir} (v{read_version(args.repo.resolve())})")
-        return 0
-
-    prefix = "[DRY-RUN] " if args.dry_run else ""
     if not actions:
-        print(f"{prefix}Already up to date ({args.plugin_dir}, v{read_version(args.repo.resolve())})")
-    else:
-        for item in actions:
-            print(f"{prefix}{item}")
+        print(f"OK: plugin synced at {args.plugin_dir}" if args.check else f"{'[DRY-RUN] ' if args.dry_run else ''}Already up to date ({args.plugin_dir})")
     return 0
 
 
