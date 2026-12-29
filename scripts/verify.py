@@ -14,6 +14,7 @@ LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 FORBIDDEN_ASSET_NAMES = {"AGENTS.md", "CLAUDE.md"}
 MAX_SKILL_BYTES = 10_000
 MAX_CONSTITUTION_LINES = 60
+MAX_CONSTITUTION_BYTES = 3_600
 MAX_HOST_LINES = 30
 
 
@@ -54,6 +55,8 @@ def verify_repo(root: Path = ROOT) -> tuple[str, int, int, list[str]]:
     const_text = const_path.read_text(encoding="utf-8") if const_path.is_file() else ""
     if not const_text.strip() or len(const_text.splitlines()) > MAX_CONSTITUTION_LINES:
         errors.append(f"rules/constitution.md: missing, empty, or exceeds {MAX_CONSTITUTION_LINES} lines")
+    if const_path.is_file() and const_path.stat().st_size > MAX_CONSTITUTION_BYTES:
+        errors.append(f"rules/constitution.md: exceeds {MAX_CONSTITUTION_BYTES} bytes")
 
     hosts = list((root / "rules" / "hosts").glob("*.md")) if (root / "rules" / "hosts").is_dir() else []
     if not hosts:

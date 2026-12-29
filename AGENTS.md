@@ -7,7 +7,7 @@
 ## 路由
 
 - **常驻宪法与宿主适配**：[rules/constitution.md](rules/constitution.md) · [rules/hosts/antigravity.md](rules/hosts/antigravity.md)
-- **底层公理与窄腰标尺**：[docs/core/agentic-work-model.md](docs/core/agentic-work-model.md) · [Harness 效率与减法实证](docs/research/agent-harness-efficiency-and-unhobbling.md)
+- **底层公理与评测卫生**：[docs/core/agentic-work-model.md](docs/core/agentic-work-model.md) · [Harness 效率与减法实证](docs/research/agent-harness-efficiency-and-unhobbling.md) · [单测卫生与黑盒 Eval](docs/research/outcome-evals-and-test-hygiene.md)
 - **四个正交 Skill**：
   - [项目治理](skills/project-governance/SKILL.md) — 极简项目入口、核心原语契约与三份可选模板
   - [架构审视与减法](skills/arch-review/SKILL.md) — 冷启动异源互搏、排错、实证审判与反加码纯瘦身 `gc`
@@ -16,7 +16,7 @@
 
 ## 仓库约束与验证
 
-- `rules/constitution.md` ≤ 60 行；`rules/hosts/*.md` ≤ 30 行；每个 `skills/<name>/SKILL.md` ≤ 10,000 字节、`version` 与 [`VERSION`](VERSION) 一致，`skills/` 内禁软链、禁越界相对引用；模板使用 `*.template.md` 且禁名 `AGENTS.md` / `CLAUDE.md`。
+- `rules/constitution.md` ≤ 60 行且 ≤ 3,600 字节；`rules/hosts/*.md` ≤ 30 行；每个 `skills/<name>/SKILL.md` ≤ 10,000 字节、`version` 与 [`VERSION`](VERSION) 一致，`skills/` 内禁软链、禁越界相对引用；模板使用 `*.template.md` 且禁名 `AGENTS.md` / `CLAUDE.md`。
 
 ```bash
 python3 scripts/verify.py

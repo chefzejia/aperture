@@ -64,6 +64,10 @@ class GuardAndSyncTests(unittest.TestCase):
             _, _, _, errs2 = verify.verify_repo(repo)
             self.assertTrue(any("symlinks are forbidden" in e for e in errs2), errs2)
 
+            (repo / "rules" / "constitution.md").write_text("# C\n" + ("a" * 3605) + "\n", encoding="utf-8")
+            _, _, _, errs_const = verify.verify_repo(repo)
+            self.assertTrue(any("rules/constitution.md: exceeds" in e for e in errs_const), errs_const)
+
     def test_sync_plugin_dry_run_drift_multi_host_and_third_party_protection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
