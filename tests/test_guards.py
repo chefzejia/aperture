@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal behavioral tests for verify.py and sync_plugin.py."""
+"""Minimal behavioral tests for verify.py and sync_plugin.py physical invariants."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def _seed_repo(repo: Path) -> None:
     (repo / "rules" / "hosts" / "antigravity.md").write_text("## Host: AGY\n\n- Single writer.\n", encoding="utf-8")
     (repo / "skills" / "demo").mkdir(parents=True)
     (repo / "skills" / "demo" / "SKILL.md").write_text(
-        "---\nname: demo\nversion: 1.0.0\ndescription: >\n  Demo skill.\n---\n\n# Demo\n",
+        "---\nname: demo\ndescription: >\n  Demo skill.\n---\n\n# Demo\n",
         encoding="utf-8",
     )
     (repo / "AGENTS.md").write_text("# Repo\n\n- [demo](skills/demo/SKILL.md)\n", encoding="utf-8")
@@ -43,30 +43,33 @@ class GuardAndSyncTests(unittest.TestCase):
             ver, skills, _, errs = verify.verify_repo(repo)
             self.assertEqual((ver, skills, errs), ("1.0.0", 1, []))
 
-    def test_verify_catches_escape_symlink_budget_and_forbidden_assets(self) -> None:
+    def test_verify_enforces_structural_invariants_without_size_caps(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             _seed_repo(repo)
-            (repo / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+            # Generous human-readable constitution/skill content must NOT fail arbitrary size caps.
+            (repo / "rules" / "constitution.md").write_text("# C\n" + ("readable rule\n" * 400), encoding="utf-8")
+            _, _, _, errs_long = verify.verify_repo(repo)
+            self.assertEqual(errs_long, [])
+
+            # Real physical invariants MUST fail closed:
+            (repo / "rules" / "constitution.md").write_text("   \n", encoding="utf-8")
             (repo / "skills" / "demo" / "assets").mkdir()
             (repo / "skills" / "demo" / "assets" / "AGENTS.md").write_text("bad", encoding="utf-8")
             (repo / "skills" / "demo" / "SKILL.md").write_text(
-                "---\nname: demo\nversion: 1.0.0\ndescription: d\n---\n[out](../../AGENTS.md)\n" + ("x" * 10050),
+                "---\nname: wrong\ndescription: d\n---\n[out](../../AGENTS.md)\n[dead](./missing.md)\n",
                 encoding="utf-8",
             )
             _, _, _, errs = verify.verify_repo(repo)
-            self.assertTrue(any("frontmatter" in e for e in errs), errs)
-            self.assertTrue(any("exceeds" in e for e in errs), errs)
+            self.assertTrue(any("rules/constitution.md: missing or empty" in e for e in errs), errs)
+            self.assertTrue(any("frontmatter requires name=demo" in e for e in errs), errs)
             self.assertTrue(any("escapes skill boundary" in e for e in errs), errs)
+            self.assertTrue(any("broken link './missing.md'" in e for e in errs), errs)
             self.assertTrue(any("forbidden asset filename" in e for e in errs), errs)
 
             (repo / "skills" / "demo" / "link").symlink_to(repo / "AGENTS.md")
             _, _, _, errs2 = verify.verify_repo(repo)
             self.assertTrue(any("symlinks are forbidden" in e for e in errs2), errs2)
-
-            (repo / "rules" / "constitution.md").write_text("# C\n" + ("a" * 3605) + "\n", encoding="utf-8")
-            _, _, _, errs_const = verify.verify_repo(repo)
-            self.assertTrue(any("rules/constitution.md: exceeds" in e for e in errs_const), errs_const)
 
     def test_sync_plugin_dry_run_drift_multi_host_and_third_party_protection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -75,6 +78,8 @@ class GuardAndSyncTests(unittest.TestCase):
             repo.mkdir()
             _seed_repo(repo)
             s_dirs, r_files = sync_plugin.host_targets(home)
+            # Ensure ~/.gemini/GEMINI.md is NOT targeted (prevents AGY double-injection).
+            self.assertNotIn(home / ".gemini" / "GEMINI.md", r_files)
             (home / ".claude").mkdir(parents=True)
             (home / ".claude" / "CLAUDE.md").write_text("@RTK.md\n", encoding="utf-8")
 
@@ -89,17 +94,17 @@ class GuardAndSyncTests(unittest.TestCase):
             self.assertIn("Host: AGY", (plugin_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8"))
             claude_md = (home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertTrue(claude_md.startswith("@RTK.md\n") and "Minimal boundaries." in claude_md)
-            self.assertIn("Minimal boundaries.", (home / ".gemini" / "GEMINI.md").read_text(encoding="utf-8"))
             self.assertIn("Minimal boundaries.", (home / ".codex" / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertFalse((home / ".gemini" / "GEMINI.md").exists())
             for sd in s_dirs:
                 self.assertEqual((sd / "demo").resolve(), (repo / "skills" / "demo").resolve())
             self.assertTrue(json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))["keep"])
             self.assertEqual(sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files, check=True), ([], []))
 
-            # Rule drift detected across all host rule files by --check
+            # Rule drift detected across Antigravity + Claude + Codex by --check
             (repo / "rules" / "constitution.md").write_text("# Constitution\n\n1. Changed.\n", encoding="utf-8")
             drifts, errs = sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files, check=True)
-            self.assertEqual(len(drifts), 4)
+            self.assertEqual(len(drifts), 3)
             self.assertEqual(errs, [])
 
             # Same-name external third-party symlink is never overwritten

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal structural guard for Aperture: required files, metadata parity, budgets, and skill boundaries."""
+"""Minimal structural guard for Aperture: physical invariants only (no arbitrary byte/line caps)."""
 
 from __future__ import annotations
 
@@ -12,10 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 FORBIDDEN_ASSET_NAMES = {"AGENTS.md", "CLAUDE.md"}
-MAX_SKILL_BYTES = 10_000
-MAX_CONSTITUTION_LINES = 60
-MAX_CONSTITUTION_BYTES = 3_600
-MAX_HOST_LINES = 30
 
 
 def _strip_code(md: str) -> str:
@@ -53,18 +49,15 @@ def verify_repo(root: Path = ROOT) -> tuple[str, int, int, list[str]]:
 
     const_path = root / "rules" / "constitution.md"
     const_text = const_path.read_text(encoding="utf-8") if const_path.is_file() else ""
-    if not const_text.strip() or len(const_text.splitlines()) > MAX_CONSTITUTION_LINES:
-        errors.append(f"rules/constitution.md: missing, empty, or exceeds {MAX_CONSTITUTION_LINES} lines")
-    if const_path.is_file() and const_path.stat().st_size > MAX_CONSTITUTION_BYTES:
-        errors.append(f"rules/constitution.md: exceeds {MAX_CONSTITUTION_BYTES} bytes")
+    if not const_text.strip():
+        errors.append("rules/constitution.md: missing or empty")
 
     hosts = list((root / "rules" / "hosts").glob("*.md")) if (root / "rules" / "hosts").is_dir() else []
     if not hosts:
         errors.append("rules/hosts: missing host adapter *.md")
     for hp in hosts:
-        ht = hp.read_text(encoding="utf-8")
-        if not ht.strip() or len(ht.splitlines()) > MAX_HOST_LINES:
-            errors.append(f"{hp.relative_to(root)}: empty or exceeds {MAX_HOST_LINES} lines")
+        if not hp.read_text(encoding="utf-8").strip():
+            errors.append(f"{hp.relative_to(root)}: empty")
 
     skills_dir = root / "skills"
     skill_dirs = sorted(p for p in skills_dir.iterdir() if not p.name.startswith(".") and p.is_dir()) if skills_dir.is_dir() else []
@@ -82,11 +75,9 @@ def verify_repo(root: Path = ROOT) -> tuple[str, int, int, list[str]]:
             continue
         skill_count += 1
         rel = smd.relative_to(root)
-        if smd.stat().st_size > MAX_SKILL_BYTES:
-            errors.append(f"{rel}: exceeds {MAX_SKILL_BYTES} bytes")
         fm = _read_frontmatter(smd.read_text(encoding="utf-8"))
-        if not fm or fm.get("name") != sd.name or (ver and fm.get("version") != ver) or not fm.get("description"):
-            errors.append(f"{rel}: frontmatter requires name={sd.name}, version={ver}, and non-empty description")
+        if not fm or fm.get("name") != sd.name or not fm.get("description"):
+            errors.append(f"{rel}: frontmatter requires name={sd.name} and non-empty description")
         if f"skills/{sd.name}/SKILL.md" not in agents_text:
             errors.append(f"AGENTS.md: missing route for skills/{sd.name}/SKILL.md")
 
@@ -119,5 +110,8 @@ if __name__ == "__main__":
     for e in errs:
         print(f"FAIL: {e}", file=sys.stderr)
     if not errs:
-        print(f"OK: v{ver} — {skills} skills and {mds} markdown files verified.")
+        const_path = ROOT / "rules" / "constitution.md"
+        const_lines = len(const_path.read_text(encoding="utf-8").splitlines())
+        const_bytes = const_path.stat().st_size
+        print(f"OK: v{ver} — {skills} skills, {mds} markdown files (constitution: {const_lines} lines / {const_bytes} bytes).")
     sys.exit(1 if errs else 0)

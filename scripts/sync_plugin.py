@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync Aperture skills and constitution into Antigravity, Gemini CLI, Claude Code, and Codex."""
+"""Sync Aperture skills and constitution into Antigravity, Claude Code, Codex, and ~/.agents."""
 
 from __future__ import annotations
 
@@ -98,8 +98,8 @@ def _sync_managed_block(dst: Path, constitution_text: str, *, dry_run: bool, che
 
 def host_targets(home: Path) -> tuple[list[Path], list[Path]]:
     return (
-        [home / ".agents" / "skills", home / ".claude" / "skills", home / ".codex" / "skills", home / ".gemini" / "skills"],
-        [home / ".claude" / "CLAUDE.md", home / ".codex" / "AGENTS.md", home / ".gemini" / "GEMINI.md"],
+        [home / ".agents" / "skills", home / ".claude" / "skills", home / ".codex" / "skills"],
+        [home / ".claude" / "CLAUDE.md", home / ".codex" / "AGENTS.md"],
     )
 
 
@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repo", type=Path, default=DEFAULT_REPO)
     ap.add_argument("--plugin-dir", type=Path, default=DEFAULT_PLUGIN_DIR)
     ap.add_argument("--agents-dir", type=Path, action="append", default=[])
-    ap.add_argument("--all-hosts", action="store_true", help="Sync Antigravity, Gemini CLI, Claude Code, Codex, and ~/.agents")
+    ap.add_argument("--all-hosts", action="store_true", help="Sync Antigravity, Claude Code, Codex, and ~/.agents")
     ap.add_argument("--host", default="antigravity")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--check", action="store_true")

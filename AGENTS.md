@@ -16,7 +16,7 @@
 
 ## 仓库约束与验证
 
-- `rules/constitution.md` ≤ 60 行且 ≤ 3,600 字节；`rules/hosts/*.md` ≤ 30 行；每个 `skills/<name>/SKILL.md` ≤ 10,000 字节、`version` 与 [`VERSION`](VERSION) 一致，`skills/` 内禁软链、禁越界相对引用；模板使用 `*.template.md` 且禁名 `AGENTS.md` / `CLAUDE.md`。
+- 仅守真实结构不变量：根 [`VERSION`](VERSION) 合法、`rules/constitution.md` 与 `rules/hosts/*.md` 非空；每个 `skills/<name>/SKILL.md` 含合法 `name` 与 `description` 且已路由至本文件；`skills/` 内禁软链、禁越界相对引用；所有相对链接有效；模板仅位于 `skills/*/assets/`、使用 `*.template.md` 且禁名 `AGENTS.md` / `CLAUDE.md`。
 
 ```bash
 python3 scripts/verify.py

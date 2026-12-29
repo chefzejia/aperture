@@ -1,6 +1,5 @@
 ---
 name: knowledge-base
-version: 2.0.0
 description: >
   建设和维护让人与 Agent 共同观测、核对和演化的长期 Markdown 知识库。
   当用户要核对资料、整理正式笔记、查找可复用知识或维护知识状态时使用。
