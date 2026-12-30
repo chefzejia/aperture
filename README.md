@@ -7,12 +7,12 @@
 > **Focus infinite intelligence into finite purpose.**
 > **以有限之孔径，聚无限之智能。**
 
-当编码算力趋于充裕，真正稀缺的是人的单线程注意力与确定性边界。Aperture 以 **1 份常驻宪法 + 1 篇底层公理 + 4 个自封闭正交 Skill**，管住 Agent 开发中的代码膨胀、回音室自嗨与防御性加码（完整路由见 [AGENTS.md](AGENTS.md)）。
+当编码算力趋于充裕，真正稀缺的是人的单线程注意力与确定性边界。Aperture 以 **1 份常驻宪法 + 1 篇底层公理 + 3 个正交原子 Skill（`design-principles`、`project-goals`、`empirical-research`）**，管住 Agent 开发中的代码膨胀、回音室自嗨与防御性加码（完整路由见 [AGENTS.md](AGENTS.md)）。
 
 ## 一键挂载至全宿主（Antigravity / Claude Code / Codex）
 
 ```bash
-# 同步 4 个 Skill 软链与常驻宪法至 Antigravity 插件、Claude Code、Codex 与 ~/.agents（保留既有 @RTK.md 等用户内容）
+# 同步 3 个原子 Skill 软链与常驻宪法至 Antigravity 插件、Claude Code 与 Codex（不重复写入 ~/.agents/skills，自动清理已退役旧软链并保留 @RTK.md 等用户内容）
 python3 scripts/sync_plugin.py --all-hosts
 
 # 校验全宿主同步状态与仓库结构不变量（零第三方依赖）

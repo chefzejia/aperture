@@ -4,7 +4,7 @@
 - Anthropic — Lance Martin, [*Unhobbling agent harnesses*](https://claude.dev/blog/unhobbling-agent-harnesses)（2026-12-08）
 - MiniMax — [*MiniMax Code: Harness Engineering for Agent Efficiency*](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/MiniMax_Code_Technical_Report.pdf)（2026-12-09，53 页技术报告）
 
-> **统合结论**：拆掉“教强模型怎么思考”的保姆式控制流脚手架（随模型升级迅速退化为高税反模式），只留并做精“省前缀缓存击穿、省多轮历史重读、守内核权限沙盒与省人类单线程注意力”的物理基础设施。本仓现行强制规范唯一归属 [`rules/constitution.md`](../../rules/constitution.md) 与 [`skills/arch-review/SKILL.md`](../../skills/arch-review/SKILL.md)。
+> **统合结论**：拆掉“教强模型怎么思考”的保姆式控制流脚手架（随模型升级迅速退化为高税反模式），只留并做精“省前缀缓存击穿、省多轮历史重读、守内核权限沙盒与省人类单线程注意力”的物理基础设施。本仓现行强制规范唯一归属 [`rules/constitution.md`](../../rules/constitution.md) 与 [`skills/empirical-research/SKILL.md`](../../skills/empirical-research/SKILL.md)。
 
 ---
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync Aperture skills and constitution into Antigravity, Claude Code, Codex, and ~/.agents."""
+"""Sync Aperture elemental skills and constitution into Antigravity, Claude Code, and Codex."""
 
 from __future__ import annotations
 
@@ -15,6 +15,12 @@ DEFAULT_REPO = Path(__file__).resolve().parent.parent
 DEFAULT_PLUGIN_DIR = Path.home() / ".gemini" / "config" / "plugins" / "aperture"
 SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
 BLOCK_START, BLOCK_END = "<!-- aperture:start -->", "<!-- aperture:end -->"
+PLUGIN_DESCRIPTION = "Unix-minimal AI-Native constitution & 3 elemental skills (design-principles, project-goals, empirical-research)."
+PLUGIN_SUGGESTED_PROMPTS = [
+    "按 design-principles 梳理并初始化本仓库的极简 AGENTS.md 与可演化取舍原则",
+    "按 project-goals 为当前项目/子系统定义可衡量的北极星结果指标、防退化护栏与三级裁判",
+    "按 empirical-research 对照原则与目标做事前实证研究、第一性架构审视或纯瘦身 gc",
+]
 
 
 def read_version(repo: Path) -> str:
@@ -59,10 +65,14 @@ def _atomic_write(path: Path, text: str) -> None:
         raise
 
 
+def _resolve_link_target(link_path: Path) -> Path:
+    raw = Path(os.readlink(link_path))
+    return (raw if raw.is_absolute() else link_path.parent / raw).resolve(strict=False)
+
+
 def _sync_link(dst: Path, src: Path, repo_root: Path, label: str, *, dry_run: bool, check: bool, actions: list[str], errors: list[str]) -> None:
     if dst.is_symlink():
-        raw = Path(os.readlink(dst))
-        cur = (raw if raw.is_absolute() else dst.parent / raw).resolve(strict=False)
+        cur = _resolve_link_target(dst)
         if dst.exists() and cur == src:
             return
         if not cur.is_relative_to(repo_root):
@@ -78,6 +88,29 @@ def _sync_link(dst: Path, src: Path, repo_root: Path, label: str, *, dry_run: bo
         tmp.unlink(missing_ok=True)
         os.symlink(str(src), str(tmp))
         os.replace(tmp, dst)
+
+
+def _prune_stale_links(
+    target_dir: Path,
+    active_skills: set[str],
+    repo_skills_root: Path,
+    label_prefix: str,
+    *,
+    dry_run: bool,
+    check: bool,
+    actions: list[str],
+) -> None:
+    if not target_dir.is_dir():
+        return
+    for entry in sorted(target_dir.iterdir(), key=lambda p: p.name):
+        if entry.name in active_skills or not entry.is_symlink():
+            continue
+        cur = _resolve_link_target(entry)
+        if not cur.is_relative_to(repo_skills_root):
+            continue
+        actions.append(f"drift: prune {label_prefix}/{entry.name}" if check else f"prune {label_prefix}/{entry.name}")
+        if not dry_run and not check:
+            entry.unlink()
 
 
 def _sync_managed_block(dst: Path, constitution_text: str, *, dry_run: bool, check: bool, actions: list[str], errors: list[str]) -> None:
@@ -98,7 +131,7 @@ def _sync_managed_block(dst: Path, constitution_text: str, *, dry_run: bool, che
 
 def host_targets(home: Path) -> tuple[list[Path], list[Path]]:
     return (
-        [home / ".agents" / "skills", home / ".claude" / "skills", home / ".codex" / "skills"],
+        [home / ".claude" / "skills", home / ".codex" / "skills"],
         [home / ".claude" / "CLAUDE.md", home / ".codex" / "AGENTS.md"],
     )
 
@@ -127,16 +160,26 @@ def sync_plugin(
             loaded = json.loads(pjson.read_text(encoding="utf-8"))
             if not isinstance(loaded, dict):
                 raise ValueError("expected JSON object")
-            pdata, need_pjson = loaded, loaded.get("version") != version
+            pdata = loaded
+            need_pjson = (
+                loaded.get("version") != version
+                or loaded.get("description") != PLUGIN_DESCRIPTION
+                or loaded.get("suggestedPrompts") != PLUGIN_SUGGESTED_PROMPTS
+            )
         except (json.JSONDecodeError, ValueError) as exc:
             return actions, [f"invalid {pjson}: {exc}"]
 
+    active_set = set(skills)
+    repo_skills_root = (repo / "skills").resolve()
     extra_dirs = [agents_dir] if isinstance(agents_dir, Path) else list(agents_dir or [])
     for s in skills:
-        src = (repo / "skills" / s).resolve()
+        src = (repo_skills_root / s).resolve()
         _sync_link(plugin_dir / "skills" / s, src, repo, f"plugin/skills/{s}", dry_run=dry_run, check=check, actions=actions, errors=errors)
         for ed in extra_dirs:
             _sync_link(ed / s, src, repo, f"{ed}/{s}", dry_run=dry_run, check=check, actions=actions, errors=errors)
+    _prune_stale_links(plugin_dir / "skills", active_set, repo_skills_root, "plugin/skills", dry_run=dry_run, check=check, actions=actions)
+    for ed in extra_dirs:
+        _prune_stale_links(ed, active_set, repo_skills_root, str(ed), dry_run=dry_run, check=check, actions=actions)
     _sync_link(plugin_dir / "assets" / "logo.svg", logo_src, repo, "plugin/assets/logo.svg", dry_run=dry_run, check=check, actions=actions, errors=errors)
 
     rule_dst = plugin_dir / "rules" / "AGENTS.md"
@@ -151,6 +194,8 @@ def sync_plugin(
         _sync_managed_block(rf, const_text, dry_run=dry_run, check=check, actions=actions, errors=errors)
     if need_pjson:
         pdata["version"] = version
+        pdata["description"] = PLUGIN_DESCRIPTION
+        pdata["suggestedPrompts"] = PLUGIN_SUGGESTED_PROMPTS
         actions.append(f"drift: {pjson}" if check else f"write plugin.json (v{version})")
         if not dry_run and not check and not errors:
             _atomic_write(pjson, json.dumps(pdata, ensure_ascii=False, indent=2) + "\n")
@@ -162,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repo", type=Path, default=DEFAULT_REPO)
     ap.add_argument("--plugin-dir", type=Path, default=DEFAULT_PLUGIN_DIR)
     ap.add_argument("--agents-dir", type=Path, action="append", default=[])
-    ap.add_argument("--all-hosts", action="store_true", help="Sync Antigravity, Claude Code, Codex, and ~/.agents")
+    ap.add_argument("--all-hosts", action="store_true", help="Sync Antigravity, Claude Code, and Codex (no ~/.agents/skills duplicate)")
     ap.add_argument("--host", default="antigravity")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--check", action="store_true")

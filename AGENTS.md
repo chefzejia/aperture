@@ -8,11 +8,10 @@
 
 - **常驻宪法与宿主适配**：[rules/constitution.md](rules/constitution.md) · [rules/hosts/antigravity.md](rules/hosts/antigravity.md)
 - **底层公理与评测卫生**：[docs/core/agentic-work-model.md](docs/core/agentic-work-model.md) · [Harness 效率与减法实证](docs/research/agent-harness-efficiency-and-unhobbling.md) · [单测卫生与黑盒 Eval](docs/research/outcome-evals-and-test-hygiene.md)
-- **四个正交 Skill**：
-  - [项目治理](skills/project-governance/SKILL.md) — 极简项目入口、核心原语契约与三份可选模板
-  - [架构审视与减法](skills/arch-review/SKILL.md) — 冷启动异源互搏、排错、实证审判与反加码纯瘦身 `gc`
-  - [知识库协同](skills/knowledge-base/SKILL.md) — 共同 Markdown 知识对象的核对、演化与索引回退
-  - [网页图文研究包](skills/web-research-with-assets/SKILL.md) — 网页/推文离线证据与关键配图候选包采集
+- **三个正交原子 Skill**：
+  - [设计原则与项目治理](skills/design-principles/SKILL.md) — 极简立仓、取舍原则三级蒸馏、定期剪枝与三份按需模板
+  - [项目目标与评测](skills/project-goals/SKILL.md) — 可衡量成功标准、防退化护栏、三级裁判归属与 `EVALS` 模板
+  - [实证研究与架构审判](skills/empirical-research/SKILL.md) — 事前实证研究、冷启动异源互搏、排错与反加码纯瘦身 `gc`
 
 ## 仓库约束与验证
 

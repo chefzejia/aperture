@@ -35,7 +35,7 @@ class GuardAndSyncTests(unittest.TestCase):
     def test_live_repo_and_seed_repo_pass(self) -> None:
         _, live_skills, _, live_errs = verify.verify_repo(ROOT)
         self.assertEqual(live_errs, [])
-        self.assertEqual(live_skills, 4)
+        self.assertEqual(live_skills, 3)
 
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -71,15 +71,16 @@ class GuardAndSyncTests(unittest.TestCase):
             _, _, _, errs2 = verify.verify_repo(repo)
             self.assertTrue(any("symlinks are forbidden" in e for e in errs2), errs2)
 
-    def test_sync_plugin_dry_run_drift_multi_host_and_third_party_protection(self) -> None:
+    def test_sync_plugin_dry_run_drift_multi_host_pruning_and_third_party_protection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             repo, plugin_dir, home = base / "repo", base / "plugin", base / "home"
             repo.mkdir()
             _seed_repo(repo)
             s_dirs, r_files = sync_plugin.host_targets(home)
-            # Ensure ~/.gemini/GEMINI.md is NOT targeted (prevents AGY double-injection).
+            # Ensure ~/.gemini/GEMINI.md and ~/.agents/skills are NOT targeted (prevents AGY double-injection/mount).
             self.assertNotIn(home / ".gemini" / "GEMINI.md", r_files)
+            self.assertNotIn(home / ".agents" / "skills", s_dirs)
             (home / ".claude").mkdir(parents=True)
             (home / ".claude" / "CLAUDE.md").write_text("@RTK.md\n", encoding="utf-8")
 
@@ -96,10 +97,29 @@ class GuardAndSyncTests(unittest.TestCase):
             self.assertTrue(claude_md.startswith("@RTK.md\n") and "Minimal boundaries." in claude_md)
             self.assertIn("Minimal boundaries.", (home / ".codex" / "AGENTS.md").read_text(encoding="utf-8"))
             self.assertFalse((home / ".gemini" / "GEMINI.md").exists())
+            self.assertFalse((home / ".agents" / "skills").exists())
             for sd in s_dirs:
                 self.assertEqual((sd / "demo").resolve(), (repo / "skills" / "demo").resolve())
-            self.assertTrue(json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))["keep"])
+            pjson = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
+            self.assertTrue(pjson["keep"])
+            self.assertEqual(pjson["description"], sync_plugin.PLUGIN_DESCRIPTION)
             self.assertEqual(sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files, check=True), ([], []))
+
+            # Retired Aperture symlinks are detected by --check and pruned while external third-party links stay untouched
+            ext_prism = base / "third_party_prism"
+            ext_prism.mkdir()
+            for target_dir in [plugin_dir / "skills", *s_dirs]:
+                (target_dir / "retired-skill").symlink_to((repo / "skills" / "retired-skill").resolve())
+                (target_dir / "prism").symlink_to(ext_prism)
+            drifts, errs = sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files, check=True)
+            self.assertEqual(errs, [])
+            self.assertEqual(sum("prune" in d for d in drifts), 3)
+            prune_actions, errs = sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files)
+            self.assertEqual(errs, [])
+            self.assertEqual(sum("prune" in a for a in prune_actions), 3)
+            for target_dir in [plugin_dir / "skills", *s_dirs]:
+                self.assertFalse((target_dir / "retired-skill").exists() or (target_dir / "retired-skill").is_symlink())
+                self.assertEqual((target_dir / "prism").resolve(), ext_prism.resolve())
 
             # Rule drift detected across Antigravity + Claude + Codex by --check
             (repo / "rules" / "constitution.md").write_text("# Constitution\n\n1. Changed.\n", encoding="utf-8")
@@ -110,12 +130,12 @@ class GuardAndSyncTests(unittest.TestCase):
             # Same-name external third-party symlink is never overwritten
             ext = base / "third_party_demo"
             ext.mkdir()
-            agents_dir = home / ".agents" / "skills"
-            (agents_dir / "demo").unlink()
-            (agents_dir / "demo").symlink_to(ext)
+            claude_skills = home / ".claude" / "skills"
+            (claude_skills / "demo").unlink()
+            (claude_skills / "demo").symlink_to(ext)
             _, errs = sync_plugin.sync_plugin(repo, plugin_dir, s_dirs, rule_files=r_files)
             self.assertTrue(any("external path" in e for e in errs), errs)
-            self.assertEqual((agents_dir / "demo").resolve(), ext.resolve())
+            self.assertEqual((claude_skills / "demo").resolve(), ext.resolve())
 
 
 if __name__ == "__main__":
